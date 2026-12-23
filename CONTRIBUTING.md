@@ -2,6 +2,27 @@
 
 Issues and pull requests are welcome. English is preferred; Portuguese is fine too.
 
+## Where help is needed
+
+Three things matter most. You do not need to finish one to help: a clear report of what happened is already a good start.
+
+**1. Mac and Linux.** Levitate has only been tested on Windows.
+
+- *Good start:* run `npm ci`, `npm run check`, then `node packages/bridge/dist/src/cli.js setup` and `doctor`, and open an issue with what worked and what did not. Remove your user name from the paths.
+- Registering the program in Chrome is written for both systems, in `packages/bridge/src/native-host-install.ts`, but was never tried there.
+- Starting with the system exists only on Windows, in `packages/bridge/src/autostart.ts`. On the others, `setup` only prints what to add by hand.
+- The installer and the uninstaller are PowerShell: `scripts/release/install.ps1` and `scripts/release/uninstall.ps1`. The update button works only with that package, which `packages/bridge/src/update-package.ts` checks.
+
+**2. An easier way to install.** Today it takes commands in PowerShell, and loading the extension by hand.
+
+- *Good start:* follow the README on a computer that never had Levitate and write down every point where you stopped or had doubts.
+- The steps are in `packages/bridge/src/setup.ts`. If you have an idea for a simpler path, open an issue before writing it.
+
+**3. Security.** There has been no independent review. If you work with cybersecurity, this is where you can help the most.
+
+- *Good start:* read the [residual risks](SECURITY.md#residual-risks), then run `npm run test:security` and try to get past one rule: the tab group, the approval request or the hiding of passwords. The code map lists [the files that enforce them](docs/CODE_MAP.md).
+- Found a flaw? Use GitHub's private report, never a public issue. See [Reporting a vulnerability](SECURITY.md#reporting-a-vulnerability).
+
 ## Set up
 
 You need Node.js 20 or newer. CI uses version 22.

@@ -5,7 +5,7 @@
 import { DEFAULT_BRIDGE_PORT, type SafetyMode, type TabGroupColor } from '@agy-chrome/shared';
 import type { ImportSummary } from '../shared/backup.js';
 import { connectionPatchFromForm } from '../shared/connection-settings.js';
-import { isGroupTitle, type ExtensionSettings, type ThemeChoice } from '../shared/storage.js';
+import { isGroupTitle, type ExtensionSettings, type TextSize, type ThemeChoice, type ThemeColor } from '../shared/storage.js';
 import { texts } from '../shared/texts.js';
 import type { ExtensionStateSnapshot } from '../shared/ui-messages.js';
 import { byId, commandLine, el, sendToBg } from './dom.js';
@@ -14,11 +14,22 @@ const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 const TABS = ['general', 'security', 'advanced'] as const;
 export type SettingsTab = (typeof TABS)[number];
 
+/**
+ * Two sets of colours of the same screen: one melts into the other, unless the person asked for less motion.
+ * Not for the text size: two layouts would show one over the other.
+ */
+function restyle(change: () => void): void {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) change();
+  else document.startViewTransition(change);
+}
+
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 export function createSettings() {
   const t = texts.settings;
   const theme = byId<HTMLSelectElement>('set-theme');
+  const colors = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="theme-color"]'));
+  const sizes = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="text-size"]'));
   const follow = byId<HTMLInputElement>('set-follow');
   const checkUpdates = byId<HTMLInputElement>('set-check-updates');
   const groupTitle = byId<HTMLInputElement>('set-group-title');
@@ -82,10 +93,22 @@ export function createSettings() {
   }
 
   // The theme applies before saving, so the screen responds right away.
-  theme.addEventListener('change', () => {
-    levitateApplyTheme(theme.value as ThemeChoice);
-    void save({ theme: theme.value as ThemeChoice });
+  const look = () => ({
+    theme: theme.value as ThemeChoice,
+    themeColor: colors.find((input) => input.checked)?.value as ThemeColor | undefined,
+    textSize: sizes.find((input) => input.checked)?.value as TextSize | undefined,
   });
+  const showLook = (): void => {
+    const { theme: choice, themeColor, textSize } = look();
+    levitateApplyTheme(choice, themeColor, textSize);
+  };
+  for (const control of [theme, ...colors, ...sizes]) {
+    control.addEventListener('change', () => {
+      if (sizes.includes(control as HTMLInputElement)) showLook();
+      else restyle(showLook);
+      void save(look());
+    });
+  }
   follow.addEventListener('change', () => void save({ followActiveTab: follow.checked }));
   checkUpdates.addEventListener('change', () => void save({ checkUpdates: checkUpdates.checked }));
   groupTitle.addEventListener('change', () => {
@@ -193,7 +216,8 @@ export function createSettings() {
     sync(state: ExtensionStateSnapshot): void {
       latest = state;
       const s = state.settings;
-      levitateApplyTheme(saving > 0 ? (theme.value as ThemeChoice) : s.theme);
+      if (saving > 0) showLook();
+      else levitateApplyTheme(s.theme, s.themeColor, s.textSize);
       renderGrant();
       // Without one-button update, the setting would have nothing to turn on.
       byId('field-check-updates').classList.toggle('hidden', state.update?.support !== 'ready');
@@ -207,6 +231,8 @@ export function createSettings() {
       fill(port, String(s.bridgePort));
       if (saving > 0) return;
       fill(theme, s.theme);
+      for (const input of colors) input.checked = input.value === s.themeColor;
+      for (const input of sizes) input.checked = input.value === s.textSize;
       fill(groupTitle, s.groupTitle);
       fill(groupColor, s.groupColor);
       fill(maxTabs, String(s.maxGroupTabs));

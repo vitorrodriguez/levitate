@@ -135,6 +135,20 @@ Automatizar um site também pode violar os termos de uso dele e levar ao bloquei
 
 O programa local só aceita conexões do seu próprio computador. A função "Abrir no Antigravity" é experimental e vem desligada.
 
+## Outros programas e outros modelos
+
+O `setup` também acrescenta o Levitate ao OpenCode e ao Codex, se estiverem instalados (`--no-opencode` e `--no-codex` pulam). O que muda no risco ao usar esses programas, ou qualquer outro com MCP:
+
+- O texto das páginas e os prints vão para a empresa do modelo escolhido lá.
+- Um modelo mais fraco é mais fácil de enganar por uma página maliciosa.
+- As autorizações do painel cobrem só o navegador. As permissões de terminal e de arquivos são as do outro programa, e o OpenCode, por padrão, permite a maioria das ações sem perguntar.
+- A chave de API é configurada nesse programa. Ela nunca passa pelo Levitate.
+- Se o programa cancela, chega ao prazo dele ou fecha, o que não tinha começado não começa, e o pedido sai do painel. **O que já foi feito não é desfeito.** Repetir o pedido pode fazer de novo: olhe a página antes.
+- Um programa que para de esperar sem cancelar nem fechar a ligação não dá sinal nenhum: o pedido fica na tela, e autorizar ainda executa a ação.
+- O Codex, por padrão, desiste depois de 60 segundos. O `setup` aumenta para três minutos. Se você registrou à mão, acrescente a linha que o `doctor` mostra.
+
+[Outros programas e outros modelos](AGENTS_AND_MODELS.pt-BR.md) diz o que foi testado.
+
 ## O que fica gravado no computador
 
 Na pasta `.agy-chrome-bridge`, dentro da sua pasta de usuário:

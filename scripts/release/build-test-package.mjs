@@ -30,7 +30,7 @@ function productionPackages() {
 
 /** Git may change the line endings of our files; the owner's zip must come out the same as CI's. */
 const own = (name, data, from) =>
-  from.startsWith('node_modules/') || name.endsWith('.png') ? data : Buffer.from(data.toString('utf8').replace(/\r\n/g, '\n'));
+  from.startsWith('node_modules/') || /\.(?:png|woff2)$/.test(name) ? data : Buffer.from(data.toString('utf8').replace(/\r\n/g, '\n'));
 
 /** Everything that goes in `app/`, from path in the package to content. */
 export function collectApp() {

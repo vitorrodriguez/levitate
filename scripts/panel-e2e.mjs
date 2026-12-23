@@ -210,7 +210,7 @@ class Painel {
     ]);
     const alvo = await until('the panel to open', async () => (await alvos()).find((t) => ehPainel(t) && !antes.has(t.id)));
     const painel = new Painel(alvo, windowId);
-    await until('the panel to load', () => painel.js(`document.readyState === 'complete' && Boolean(document.getElementById('group-pill')?.textContent.includes('Levitate'))`));
+    await until('the panel to load', () => painel.js(`document.readyState === 'complete' && Boolean(document.getElementById('group-pill')?.textContent.trim())`));
     return painel;
   }
   constructor(alvo, windowId) {
@@ -751,6 +751,71 @@ await caso('status: the batch shows the current step, with name and position', a
   assert.doesNotMatch(tela, /#cep|#entrar/, 'selector on screen');
 });
 
+await caso('status: the live step is not repeated behind it, a long batch folds in the log and a refusal says so', async () => {
+  // Every state of the line while it works, not only the ones a poll would catch.
+  await painel.js(`(() => {
+    window.__line = [];
+    const note = () => window.__line.push([
+      [...document.querySelectorAll('.steps-what')].at(-1)?.textContent ?? '',
+      [...document.querySelectorAll('.steps-trail')].at(-1)?.innerText ?? '',
+    ]);
+    window.__watch = new MutationObserver(note);
+    window.__watch.observe(document.getElementById('chat-messages'), { subtree: true, childList: true, characterData: true });
+  })()`);
+  const turno = await painel.envia('Abra, leia e confira');
+  ok(await turno.usa('chrome_navigate', { tabId: abaA, url: `${base}/a` }));
+  await sleep(700);
+  ok(await turno.usa('chrome_dom_query', { tabId: abaA, mode: 'page_state' }));
+  await sleep(700);
+  // Read before the next step: that one is a second reading, which is not the first one happening again.
+  const seen = await painel.js(`(window.__watch.disconnect(), window.__line)`);
+  turno.passo('ACTIVE', 'chrome_read_page', { tabId: abaA });
+  await sleep(700);
+  const gap = await painel.js(`(() => {
+    const row = [...document.querySelectorAll('.steps-trail')].at(-1).lastElementChild;
+    const line = row.getBoundingClientRect().bottom - parseFloat(getComputedStyle(row, '::before').bottom);
+    return [...document.querySelectorAll('.steps-marker')].at(-1).getBoundingClientRect().top - line;
+  })()`);
+  assert.ok(gap <= 0.5 && gap > -3, `the connector stops ${gap}px short of the current step`);
+  assert.ok(seen.some(([, trail]) => trail.includes('Abriu')), 'the finished step never reached the trail');
+  const twice = seen.filter(([what, trail]) => (what.startsWith('Abrindo') && trail.includes('Abriu')) || (what.startsWith('Lendo') && trail.includes('Leu')));
+  assert.deepEqual(twice, [], 'the same action done and happening at once');
+
+  const click = { action: 'click', selector: '#entrar' };
+  await turno.usa('chrome_dom_action', { tabId: abaA, stopOnError: false, actions: [click, click, { action: 'click', selector: '#nao-existe' }, click, click] });
+  await painel.js(`([...document.querySelectorAll('.steps-toggle')].at(-1).click(), true)`);
+  await sleep(100);
+  const timed = await painel.js(`[...[...document.querySelectorAll('.steps-panel')].at(-1).querySelectorAll('.step-row')].filter((r) => r.querySelector('.step-row-time')).map((r) => r.innerText)`);
+  assert.ok(timed.every((line) => !line.includes('Clicou')), `time of the whole batch on one of its lines: ${timed}`);
+  turno.fim('ok');
+  await painel.esperaFim();
+
+  await painel.clica('#menu-activity');
+  await until('the batch in the log', () => painel.js(`Boolean(document.querySelector('#activity-list .activity-batch'))`));
+  const card = await painel.js(`document.querySelector('#activity-list .activity-batch').closest('.activity-item').innerText`);
+  assert.match(card, /5 ações em 127\.0\.0\.1/);
+  assert.match(card, /Não conseguiu clicar/, 'the failed line has to stay in sight');
+  assert.doesNotMatch(card, /Clicou/, 'the ones that went well have to be folded');
+  await painel.js(`(document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), true)`);
+
+  const mode = (safetyMode) => painel.js(`chrome.runtime.sendMessage({ type: 'ui:save_settings', patch: { safetyMode: '${safetyMode}' } })`);
+  await mode('confirm_sensitive');
+  try {
+    await painel.novaConversa();
+    const pay = await painel.envia('Pague');
+    const clicked = pay.usa('chrome_click', { tabId: abaA, selector: '#pagar' });
+    await until('the approval request', () => painel.js(`Boolean(document.querySelector('#approval-banner .btn-danger'))`));
+    await sleep(700);
+    await painel.clica('#approval-banner .btn-danger');
+    await clicked;
+    pay.fim('Não fiz a compra.');
+    await painel.esperaFim();
+    assert.equal(await painel.status(), 'Não autorizado');
+  } finally {
+    await mode('group_auto');
+  }
+});
+
 await caso('status: the typed value does not show anywhere', async () => {
   const VALOR = 'ZQX-7788-valor';
   const turno = await painel.envia('Preencha para mim');
@@ -1105,7 +1170,7 @@ await caso('update: an offer that arrives before About is opened has a button th
   try {
     await painel.js(`(setTimeout(() => location.reload(), 50), true)`);
     await sleep(600);
-    await until('the panel to load again', () => painel.js(`document.readyState === 'complete' && Boolean(document.getElementById('group-pill')?.textContent.includes('Levitate'))`).catch(() => false));
+    await until('the panel to load again', () => painel.js(`document.readyState === 'complete' && Boolean(document.getElementById('group-pill')?.textContent.trim())`).catch(() => false));
     await estado({ update: TROCAS.oferta[0] });
     await until('the offer in the menu', async () => (await texto('#menu-about')) === 'Atualizar para a 0.9.0');
     await sleep(900);
@@ -1363,6 +1428,95 @@ await caso('keyboard: menu with arrow keys and a drawer that traps focus and giv
   assert.equal(await focado(), 'btn-history');
 });
 
+/** What does not fit on the screen as it is, at each width. The size lasts only while the connection does. */
+async function cuts(widths) {
+  const found = [];
+  for (const width of widths) {
+    const [, answer] = await cdp(
+      painel.alvo.webSocketDebuggerUrl,
+      ['Emulation.setDeviceMetricsOverride', { width, height: 640, deviceScaleFactor: 1, mobile: false }],
+      ['Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `new Promise((r) => setTimeout(r, 120)).then(() => {
+        const bad = [];
+        if (document.documentElement.scrollWidth > innerWidth) bad.push('page scrolls sideways');
+        for (const el of document.querySelectorAll('body *')) {
+          if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+          if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+          const style = getComputedStyle(el);
+          const box = el.getBoundingClientRect();
+          if (box.width <= 1 || box.height <= 1) continue;
+          const name = el.id || el.className || el.tagName;
+          // A name of a page or of a conversation may end in "…"; anything else has to show whole.
+          const mayCut = style.textOverflow === 'ellipsis' || el.closest('.tabs-strip, .tab-pill, pre, table, .steps-label');
+          if (!mayCut && style.display !== 'inline' && el.scrollWidth > el.clientWidth + 1) bad.push('cut: ' + name + ' "' + el.textContent.trim().slice(0, 30) + '"');
+          if (!mayCut && !el.closest('.hidden') && (box.right > innerWidth + 1 || box.left < -1)) bad.push('outside: ' + name + ' "' + el.textContent.trim().slice(0, 30) + '"');
+        }
+        return [...new Set(bad)];
+      })` }]
+    );
+    for (const what of answer.result.value) found.push(`${width}px ${what}`);
+  }
+  return found;
+}
+
+await caso('layout: nothing is cut at 320, 360 and 560 px, nor with 200% zoom, in the three text sizes', async () => {
+  const problems = [];
+  const everySize = async (screen) => {
+    for (const size of ['compact', 'normal', 'large']) {
+      await painel.js(`(document.documentElement.dataset.text = '${size}', true)`);
+      for (const what of await cuts(size === 'large' ? [320, 360, 560] : [180, 320, 360, 560])) problems.push(`${screen}, ${size}, ${what}`);
+    }
+    await painel.js(`(document.documentElement.dataset.text = 'normal', true)`);
+  };
+  await everySize('start');
+  await painel.clica('#btn-menu');
+  await everySize('menu');
+  await painel.clica('#btn-menu');
+  await painel.clica('.mp-trigger');
+  await everySize('models');
+  for (const part of ['general', 'security', 'advanced']) {
+    await abreAjustes(part);
+    await everySize(part);
+  }
+  for (const button of ['#btn-history', '#menu-activity', '#menu-about']) {
+    await painel.clica(button);
+    await everySize(button);
+  }
+  await painel.js(`(document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), true)`);
+  await painel.js(`chrome.runtime.sendMessage({ type: 'ui:save_settings', patch: { safetyMode: 'confirm_sensitive' } })`);
+  const turno = await painel.envia('Confira o carrinho desta loja e me diga o total antes de fechar a compra');
+  const pays = turno.usa('chrome_click', { tabId: abaA, selector: '#pagar' });
+  await until('the approval request', () => painel.js(`Boolean(document.querySelector('#approval-banner .btn-approve'))`));
+  await everySize('approval');
+  await painel.clica('#approval-banner .btn-danger');
+  await pays;
+  await painel.js(`chrome.runtime.sendMessage({ type: 'ui:save_settings', patch: { safetyMode: 'group_auto' } })`);
+  turno.texto('**Total:** R$ 20,00.\n\n| Item | Preço |\n| --- | --- |\n| Café | R$ 20,00 |');
+  turno.fim();
+  await painel.esperaFim();
+  await painel.clica('.steps-toggle');
+  await everySize('answer');
+  assert.ok(problems.length === 0, problems.join(' | '));
+});
+
+await caso('layout: nothing moves while idle, one thing moves while it works, and none with reduced motion', async () => {
+  const moving = (reduce = '') =>
+    cdp(
+      painel.alvo.webSocketDebuggerUrl,
+      ['Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduce }] }],
+      ['Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `new Promise((r) => setTimeout(r, 700)).then(() => document.getAnimations().filter((a) => a.playState === 'running').map((a) => a.animationName ?? a.transitionProperty))` }]
+    ).then(([, answer]) => answer.result.value);
+  assert.deepEqual(await moving(), [], 'something moves with the panel idle');
+  const turno = await painel.envia('Leia a loja');
+  turno.passo('ACTIVE', 'chrome_read_page', { tabId: abaA });
+  await until('the panel to work', () => painel.js(`document.documentElement.classList.contains('working')`));
+  const working = await moving();
+  assert.ok(working.length <= 1, `moves while working: ${working}`);
+  assert.deepEqual(await moving('reduce'), [], 'moves with reduced motion');
+  turno.fim('Pronto.');
+  await painel.esperaFim();
+  assert.deepEqual(await moving(), [], 'keeps moving after the end');
+});
+
 await caso('access: targets of 28 px or more and no text below 11 px', async () => {
   const confere = async (tela) => {
     const ruins = await painel.js(`(() => {
@@ -1435,7 +1589,8 @@ await caso('approval: a new request closes the drawer, moves focus to the text a
   try {
     await estado({ pendingApprovals: [item('a'), item('b')] });
     await until('the card', () => visivel('#approval-banner .btn-danger'));
-    assert.equal(await visivel('#drawer-settings'), false);
+    // It leaves with a short transition and is still on screen while it lasts.
+    await until('the drawer to close', async () => !(await visivel('#drawer-settings')), 1_000);
     assert.equal(await focado(), 'approval-body');
     const cartao = await texto('#approval-banner');
     assert.match(cartao, /Apertar a tecla Enter em Pagar agora em loja\.example/);
@@ -1448,7 +1603,7 @@ await caso('approval: a new request closes the drawer, moves focus to the text a
       assert.equal(await visivel(cover), true, `${cover} did not open`);
       await estado({ pendingApprovals: [item(`over ${cover}`)] });
       await until('the card', () => visivel('#approval-banner .btn-danger'));
-      assert.equal(await visivel(cover), false, `${cover} stayed over the request`);
+      await until(`${cover} to leave the request uncovered`, async () => !(await visivel(cover)), 1_000);
       assert.equal(await focado(), 'approval-body');
     }
   } finally {
@@ -2307,6 +2462,21 @@ await caso('clicks: a card that shows up under the pointer waits, says so, and t
     await painel.js('(chrome.runtime.sendMessage = window.__real, true)');
     await estadoReal();
   }
+});
+
+await caso('clicks: pressing Stop on the page does not take the letters from the field, and releasing it stops', async () => {
+  const tab = (await alvos()).find((t) => t.url === `${base}/a`).webSocketDebuggerUrl;
+  const batch = rpc('chrome_dom_action', { tabId: abaA, actions: [{ action: 'type', selector: '#cep', value: '12345' }, { action: 'wait', ms: 4_000, exact: true }] });
+  const stop = await until('Stop on the page', async () => {
+    const at = await evaluateIn(tab, `(() => { const b = document.getElementById('__levitate_overlay_host')?.shadowRoot?.querySelector('.stop'); const r = b?.getBoundingClientRect();
+      return document.activeElement.id === 'cep' && r?.width && b.closest('.pill').getAnimations().every((a) => a.playState !== 'running') ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`);
+    return at;
+  });
+  const real = (type, buttons) => cdp(tab, ['Input.dispatchMouseEvent', { type, ...stop, button: 'left', clickCount: 1, buttons }]);
+  await real('mousePressed', 1);
+  assert.equal(await evaluateIn(tab, 'document.activeElement.id'), 'cep', 'pressing Stop took the focus from the field');
+  await real('mouseReleased', 0);
+  assert.match((await batch).error ?? '', /^STOPPED/);
 });
 
 await caso('clicks: Stop and "Let it continue" trade places, and one gesture does only one of them', async () => {

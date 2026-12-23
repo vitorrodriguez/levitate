@@ -168,7 +168,10 @@ function stopChat(sessionId: string): void {
 
 const wsClient = new BridgeWsClient(getSettingsCached, {
   onStateChange: (state: ConnectionState, _err: string | null) => {
-    if (state !== 'connected') agents.disconnected();
+    if (state !== 'connected') {
+      agents.disconnected();
+      executor.cancelAllCalls();
+    }
     if (wsClient.getState().problem === 'version') void compareWithServer(null);
     void pushStateToUi();
     void syncStatusToDaemon();
@@ -310,7 +313,7 @@ async function handleDaemonMessage(msg: DaemonToExtMessage): Promise<void> {
         : await executor.execute(msg.tool, msg.args, msg.source, {
             caller: msg.caller,
             sessionId: msg.sessionId,
-          });
+          }, msg.requestId);
     wsClient.send({
       type: 'rpc:response',
       requestId: msg.requestId,
@@ -321,6 +324,9 @@ async function handleDaemonMessage(msg: DaemonToExtMessage): Promise<void> {
     else await pushStateToUi();
     return;
   }
+
+  // After the same wait as the request: it never gets here before it.
+  if (msg.type === 'rpc:cancel') return executor.cancelCall(msg.requestId);
 
   if (msg.type === 'models:result') {
     agentFound = msg.agentFound ?? null;
@@ -412,7 +418,7 @@ async function runEmergencyStop(): Promise<void> {
   const groupStatus = await getGroupStatus(settings);
   await Promise.all([detachAllDebuggers(), ...groupStatus.tabs.map((t) => stopPageWork(t.tabId))]);
   await Promise.all(
-    groupStatus.tabs.map((t) => setTabActiveOverlay(t.tabId, false))
+    groupStatus.tabs.map((t) => setTabActiveOverlay(t.tabId, false, undefined, 'stopped'))
   );
   await pushStateToUi();
 }

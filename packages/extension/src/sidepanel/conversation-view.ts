@@ -2,6 +2,8 @@
 import { countActions, stepRows, type ActionStep } from '@agy-chrome/shared';
 import {
   currentStep,
+  endedRefused,
+  trailRows,
   type ChatMessage,
   type ChatPatch,
   type ChatTurn,
@@ -14,6 +16,12 @@ import { MarkdownView } from './markdown.js';
 const STEP_MIN_MS = 450;
 /** With the panel hidden Chrome gives no animation frames: the text cannot wait for one. */
 const HIDDEN_FRAME_MS = 250;
+/** How many finished steps stay in sight behind the current one. */
+const TRAIL = 3;
+/** A line arriving sooner than this after the one before is shown at once: fading in, it would leave a hole. */
+const QUICK_LINE_MS = 200;
+/** From this size on, a request is a text, not a title. */
+const LONG_REQUEST = 140;
 /** Distance from the end at which the person is still following. */
 const NEAR_END_PX = 24;
 
@@ -55,7 +63,15 @@ function liveStatus(message: ChatMessage, turn: ChatTurn, lingering: ActionStep 
 }
 
 const endStatus = (message: ChatMessage): string =>
-  texts.status.summary(countActions(message.steps), message.durationMs);
+  endedRefused(message)
+    ? texts.status.notApproved
+    : texts.status.summary(countActions(message.steps), message.durationMs);
+
+function stepLine(row: { state: string }, text: string): HTMLElement {
+  const line = element('div', 'step-row');
+  line.append(element('span', `step-row-dot ${row.state}`), element('span', 'step-row-text', text));
+  return line;
+}
 
 /** The steps of a reply: one line with the status, which opens the list. */
 class StepsView {
@@ -66,6 +82,10 @@ class StepsView {
   private readonly label = element('span', 'steps-label');
   private readonly chevron = icon('steps-chevron', 13, 'M6 3.5L10.5 8L6 12.5');
   private readonly list = element('div', 'steps-panel');
+  /** The last finished steps, only while the work goes on and the whole list is closed. */
+  private readonly trail = element('div', 'steps-trail');
+  private readonly trailRows = new Map<string, HTMLElement>();
+  private lastLine = 0;
   private open = false;
 
   constructor(id: string, onToggle: () => void) {
@@ -75,13 +95,16 @@ class StepsView {
     this.toggle.setAttribute('aria-expanded', 'false');
     this.toggle.setAttribute('aria-controls', this.list.id);
     this.label.append(this.what, this.place);
-    this.toggle.append(this.chevron, this.label);
-    this.element.append(this.toggle, this.list);
+    this.toggle.append(element('span', 'steps-marker'), this.label, this.chevron);
+    // The button says the same thing as the list; read twice, it would only be in the way.
+    this.trail.setAttribute('aria-hidden', 'true');
+    this.element.append(this.trail, this.toggle, this.list);
     this.toggle.addEventListener('click', () => {
       this.open = !this.open;
       this.toggle.setAttribute('aria-expanded', String(this.open));
       this.chevron.classList.toggle('open', this.open);
       this.list.classList.toggle('hidden', !this.open);
+      this.trail.classList.toggle('hidden', this.open);
       onToggle();
     });
   }
@@ -94,14 +117,46 @@ class StepsView {
     if (this.what.textContent !== what) this.what.textContent = what;
     const position = place && ` · ${place}`;
     if (this.place.textContent !== position) this.place.textContent = position;
-    this.label.classList.toggle('shimmer', live);
+    this.element.classList.toggle('live', live);
+    if (!live && this.trailRows.size > 0) {
+      this.trailRows.clear();
+      this.trail.replaceChildren();
+    }
+  }
+
+  /** Adds only what is new, so that the line grows instead of blinking. */
+  setTrail(steps: readonly ActionStep[], liveId?: string): void {
+    const done = trailRows(steps, liveId).slice(-TRAIL);
+    const keys = new Set(done.map(({ key }) => key));
+    for (const [key, line] of this.trailRows) {
+      if (keys.has(key)) continue;
+      line.remove();
+      this.trailRows.delete(key);
+    }
+    for (const { key, row } of done) {
+      const text = texts.step.row(row);
+      const known = this.trailRows.get(key);
+      if (known) {
+        if (known.lastElementChild!.textContent !== text) known.lastElementChild!.textContent = text;
+        continue;
+      }
+      const line = stepLine(row, text);
+      const now = performance.now();
+      if (now - this.lastLine >= QUICK_LINE_MS) line.classList.add('new');
+      // The one before may still be fading in above this one.
+      else for (const before of this.trailRows.values()) before.classList.remove('new');
+      this.lastLine = now;
+      this.trail.append(line);
+      this.trailRows.set(key, line);
+    }
   }
 
   setRows(steps: readonly ActionStep[]): void {
-    const rows = steps.flatMap(stepRows).map((row) => {
-      const line = element('div', 'step-row');
-      line.append(element('span', `step-row-dot ${row.state}`), element('span', 'step-row-text', texts.step.row(row)));
-      return line;
+    const rows = steps.flatMap((step) => {
+      const lines = stepRows(step).map((row) => stepLine(row, texts.step.row(row)));
+      // The time of a batch is of the whole of it: beside one line it would read as that line's.
+      if (step.ms !== undefined && !step.parts) lines.at(-1)?.append(element('span', 'step-row-time', texts.status.took(step.ms)));
+      return lines;
     });
     if (rows.length === 0) rows.push(element('div', 'step-row', texts.status.noSteps));
     this.list.replaceChildren(...rows);
@@ -139,6 +194,7 @@ class MessageView {
     this.message = message;
     if (message.role !== 'assistant') {
       if (this.element.textContent !== message.text) this.element.textContent = message.text;
+      this.element.classList.toggle('long', message.text.length > LONG_REQUEST || message.text.includes('\n'));
       return;
     }
     if (turn || message.steps.length > 0) {
@@ -171,6 +227,9 @@ class MessageView {
     }
     const lingering = this.lingering && this.lingering.until > performance.now() ? this.lingering.step : undefined;
     this.steps.setStatus(turn ? liveStatus(message, turn, lingering) : [endStatus(message)], Boolean(turn));
+    // Same condition as `liveStatus`: the step is over and is still the one on the live line.
+    const held = turn && !turn.writing && !currentStep(message) ? lingering : undefined;
+    if (turn) this.steps.setTrail(message.steps, held?.id);
     this.renderRows();
   }
 

@@ -135,6 +135,20 @@ Automating a site may also break its terms of use and get your account blocked. 
 
 The local program only accepts connections from your own computer. "Open in Antigravity" is experimental and off by default.
 
+## Other programs and other models
+
+`setup` also adds Levitate to OpenCode and Codex, if they are installed (`--no-opencode` and `--no-codex` skip them). What changes in the risk when you use them, or any other MCP program:
+
+- The text of the pages and the screenshots go to the company behind the model chosen there.
+- A weaker model is easier for a malicious page to deceive.
+- The approvals of the panel cover the browser only. Terminal and file permissions are those of the other program, and OpenCode allows most actions without asking by default.
+- The API key is configured in that program. It never passes through Levitate.
+- If the program cancels, reaches its time limit or closes, what had not started does not start, and the request leaves the panel. **What was already done is not undone.** Repeating the request can do it twice: look at the page first.
+- A program that stops waiting without cancelling or closing the connection gives no sign: its request stays on screen, and approving it still runs the action.
+- Codex gives up after 60 seconds by default. `setup` raises that to three minutes. If you registered it by hand, add the line that `doctor` shows.
+
+[Other programs and other models](AGENTS_AND_MODELS.md) says what was tested.
+
 ## What is stored on your computer
 
 In the `.agy-chrome-bridge` folder, inside your user folder:

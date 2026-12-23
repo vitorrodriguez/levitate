@@ -63,6 +63,9 @@ export function refName(lines: readonly string[], ref: string): string | undefin
  */
 export class LiveStep {
   private step: ActionStep;
+  private readonly startedAt = Date.now();
+  /** What is left of a cancelled call must not bring its step back. */
+  private ended = false;
 
   constructor(
     id: string,
@@ -99,6 +102,7 @@ export class LiveStep {
   }
 
   private changed(patch: Partial<ActionStep>): void {
+    if (this.ended) return;
     this.step = { ...this.step, ...patch };
     this.emit(this.step);
   }
@@ -160,9 +164,11 @@ export class LiveStep {
     const state = outcome(ok, error);
     this.changed({
       state,
+      ms: Date.now() - this.startedAt,
       ...(this.step.parts
         ? { parts: this.step.parts.map((p) => (p.state === 'active' || p.state === 'waiting' ? { ...p, state } : p)) }
         : {}),
     });
+    this.ended = true;
   }
 }

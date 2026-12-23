@@ -1,8 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { TypedValues, type ActionStep } from '@agy-chrome/shared';
+import { TypedValues, type ActionStep, type StepState } from '@agy-chrome/shared';
 import { LiveStep, refName } from '../src/background/live-step.js';
 import { textsFor } from '../src/shared/texts.js';
+import { endedRefused, foldBatch, trailRows, type ChatMessage } from '../src/shared/conversation.js';
 
 const pt = textsFor('pt-BR').step;
 const en = textsFor('en-US').step;
@@ -92,5 +93,45 @@ describe('status texts', () => {
     assert.equal(status.summary(3, undefined), '3 ações');
     assert.equal(status.summary(40, 125_000), '40 ações em 2 min 5 s');
     assert.equal(textsFor('en').status.summary(6, 12_400), '6 actions in 12 s');
+  });
+});
+
+const done = (id: string, state: StepState, extra: Partial<ActionStep> = {}): ActionStep => ({ id, kind: 'click', state, ...extra });
+const reply = (steps: ActionStep[], extra: Partial<ChatMessage> = {}): ChatMessage => ({ id: 'r', role: 'assistant', text: '', steps, ...extra });
+
+describe('line of actions', () => {
+  it('the step still shown as current stays out of the trail, and only that one', () => {
+    const steps = [done('a', 'done'), done('b', 'done')];
+    const keys = (live?: string) => trailRows(steps, live).map((line) => line.key);
+    assert.deepEqual(keys(), ['a:0', 'b:0']);
+    assert.deepEqual(keys('b'), ['a:0'], 'the same action read as done and as happening');
+  });
+
+  it('of a batch only the line on the live line stays out', () => {
+    const batch = done('a', 'done', { parts: [{ kind: 'fill', state: 'done' }, { kind: 'click', state: 'done' }] });
+    assert.deepEqual(trailRows([batch], 'a').map((line) => line.key), ['a:0']);
+  });
+
+  it('"not approved" only when the refusal is all there was', () => {
+    assert.equal(endedRefused(reply([done('a', 'denied')])), true);
+    assert.equal(endedRefused(reply([done('a', 'done'), done('b', 'denied')])), false);
+    assert.equal(endedRefused(reply([done('a', 'error'), done('b', 'denied')])), false);
+    assert.equal(endedRefused(reply([done('a', 'denied')], { stopped: true })), false);
+    assert.equal(endedRefused(reply([])), false);
+  });
+});
+
+describe('action log', () => {
+  const rows = (...states: StepState[]) => states.map((state) => ({ state }));
+
+  it('up to three lines show whole', () => {
+    assert.deepEqual(foldBatch(rows('done', 'done', 'done')), { inSight: rows('done', 'done', 'done'), folded: [], total: 0 });
+  });
+
+  it('a longer batch folds what went well and nothing else', () => {
+    const got = foldBatch(rows('done', 'error', 'done', 'denied', 'stopped', 'waiting'));
+    assert.deepEqual(got.inSight, rows('error', 'denied', 'stopped', 'waiting'));
+    assert.equal(got.folded.length, 2);
+    assert.equal(got.total, 6);
   });
 });

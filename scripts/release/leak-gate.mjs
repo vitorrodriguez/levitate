@@ -193,7 +193,8 @@ const FORBIDDEN_NAMES = [
 /** Only in source code: in the installation package `dist` is expected. */
 const FORBIDDEN_IN_SOURCE = [['generated folder', /(^|\/)dist\/|^release\//]];
 
-const IMAGE = /\.(png|jpe?g|gif|webp|ico)$/i;
+/** Binaries with a reader here. Any other fails. */
+const IMAGE = /\.(png|jpe?g|gif|webp|ico|woff2)$/i;
 
 const BROKEN_IMAGE = 'image whose content does not match its extension';
 
@@ -262,6 +263,24 @@ function inspectGif(buffer) {
   return { problems, rest: Buffer.concat(rest) };
 }
 
+/**
+ * SHA-256, in base64, of the fonts of the public version. The text of a font (names, author) is compressed and has no
+ * reader here: only these two, already looked at, pass. A new one means looking at it and changing this list.
+ */
+const FONTS = new Set([
+  'TIuT9DHUYsaW4SudagM/6zOU025m54E1fElrldinXgU=', // schibsted-grotesk-latin
+  '7p7rIyzB/nl52tgTpXD0sZ8etEltr1bJTsneY6vbKTY=', // schibsted-grotesk-latin-ext
+]);
+
+/** Font: one of the known ones, with no extended metadata, no private block and nothing after the end. */
+function inspectWoff2(buffer) {
+  const problems = [];
+  if (!FONTS.has(crypto.createHash('sha256').update(buffer).digest('base64'))) problems.push('font that is not one of the known ones');
+  if (buffer.length < 48 || buffer.readUInt32BE(8) !== buffer.length) problems.push('data after the end of the font');
+  else if (buffer.subarray(28, 48).some(Boolean)) problems.push('font metadata');
+  return { problems, rest: buffer.subarray(0, 48) };
+}
+
 /** Image problems and, if it is in order, what is left outside the pixels. */
 function inspectImage(name, buffer) {
   let found = { problems: [], rest: buffer };
@@ -277,6 +296,8 @@ function inspectImage(name, buffer) {
       at += 2 + buffer.readUInt16BE(at + 2);
     }
     if (buffer.subarray(-2).toString('hex') !== 'ffd9') found.problems.push('data after the end of the image');
+  } else if (buffer.toString('latin1', 0, 4) === 'wOF2' && /\.woff2$/i.test(name)) {
+    found = inspectWoff2(buffer);
   } else if (/\.(webp|ico)$/i.test(name)) {
     // Format without a reader here: failing is safer than assuming there is no metadata.
     found.problems.push('image format that the gate cannot check');
@@ -288,7 +309,8 @@ function inspectImage(name, buffer) {
 
 // ---------------------------------------------------------------- check
 
-function createScanner({ terms, exceptions }) {
+/** `author`: the full name, written exactly so, in the files that the author signs. Nowhere else, and nothing else of theirs. */
+function createScanner({ terms, exceptions, author }) {
   const findings = [];
   const seen = new Set();
   const usedExceptions = new Set();
@@ -328,6 +350,8 @@ function createScanner({ terms, exceptions }) {
     } else if (IMAGE.test(file)) {
       // In the compressed pixels of a large image, any short acronym shows up by chance.
       data = inspectImage(file, buffer).rest;
+    } else if (author?.files.includes(file)) {
+      data = Buffer.from(buffer.toString('utf8').replaceAll(author.name, ''));
     }
     for (const reading of readings(data)) {
       reading.text.split(/\r\n|\r|\n/).forEach((line, i) => {
@@ -508,7 +532,7 @@ export function insideRepository(file) {
   }
 }
 
-export function verify({ folders = [], zips = [], termsFile, withoutTerms = false, exceptionsFile }) {
+export function verify({ folders = [], zips = [], termsFile, withoutTerms = false, exceptionsFile, authorFile }) {
   if (folders.length + zips.length === 0) throw new Error('nothing to check: use --folder or --zip');
   let terms = [];
   if (!withoutTerms) {
@@ -520,7 +544,8 @@ export function verify({ folders = [], zips = [], termsFile, withoutTerms = fals
   }
   const exceptionsPath = exceptionsFile ?? path.join(SCRIPT_DIR, 'leak-gate-exceptions.json');
   const exceptions = fs.existsSync(exceptionsPath) ? JSON.parse(fs.readFileSync(exceptionsPath, 'utf8')) : [];
-  const scanner = createScanner({ terms, exceptions });
+  const author = JSON.parse(fs.readFileSync(authorFile ?? path.join(SCRIPT_DIR, 'leak-gate-author.json'), 'utf8'));
+  const scanner = createScanner({ terms, exceptions, author });
   let files = 0;
   let gitleaks = false;
 

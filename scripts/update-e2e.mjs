@@ -31,8 +31,10 @@ const J = JSON.stringify;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const BASE = VERSAO_BASE;
-const NOVA = '0.9.0';
-const OUTRA = '1.0.0';
+// Counted from the version in the repository: a fixed number stops being newer when that one goes up.
+const [MAIOR, MENOR] = BASE.split('.').map(Number);
+const NOVA = `${MAIOR}.${MENOR + 1}.0`;
+const OUTRA = `${MAIOR + 1}.0.0`;
 /** Name for this test only: another lab running at the same time would delete a key with the same name. */
 const HOST = 'com.levitate.bridge.lab4d';
 const REGISTRO = 'HKCU\\Software\\Chromium\\NativeMessagingHosts';
@@ -282,7 +284,7 @@ async function abrirPainel() {
   const janela = await evaluateIn(ajuda.webSocketDebuggerUrl, 'chrome.windows.getCurrent().then((w) => w.id)');
   await comGesto(ajuda.webSocketDebuggerUrl, `chrome.sidePanel.open({ windowId: ${janela} })`);
   painel = await until('the panel to open', async () => (await alvos()).find((t) => ehPainel(t) && !antes.has(t.id)));
-  await until('the panel to load', () => js(`document.readyState === 'complete' && Boolean(document.getElementById('group-pill')?.textContent.includes('Levitate'))`));
+  await until('the panel to load', () => js(`document.readyState === 'complete' && Boolean(document.getElementById('group-pill')?.textContent.trim())`));
   await fechaAlvo(ajuda.id);
 }
 const painelAberto = async () => painel && (await alvos()).some((t) => t.id === painel.id);

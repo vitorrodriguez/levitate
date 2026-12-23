@@ -15,6 +15,7 @@ import { createBridgeDaemon, type BridgeDaemon } from './daemon.js';
 import { DaemonNotReadyError, describeDaemonProblem, requestDaemon } from './daemon-client.js';
 import { createRealContext, parseInstallArgs } from './install-context.js';
 import { probePort } from './install-daemon.js';
+import { formatMcpConfig } from './mcp-config.js';
 import { startMcpServer } from './mcp-server.js';
 import { runNativeHost } from './native-host.js';
 import { runDoctor, formatDoctor } from './doctor.js';
@@ -31,11 +32,12 @@ function printUsage(): void {
       'Usage: agy-chrome-bridge <command>',
       '',
       'Commands:',
-      '  setup           Install everything (--dry-run --no-claude --no-agy --no-autostart --no-daemon --no-native-host --extension-id <id>)',
+      '  setup           Install everything (--dry-run --no-claude --no-agy --no-opencode --no-codex --no-autostart --no-daemon --no-native-host --extension-id <id>)',
       '  doctor          Read-only diagnosis (--json)',
       '  uninstall       Undo what setup did (--dry-run --purge)',
       '  daemon          Start the local WebSocket + HTTP bridge daemon',
-      '  mcp             Run the MCP stdio server for Antigravity / Claude Code',
+      '  mcp             Run the MCP stdio server for Antigravity, Claude Code and other programs',
+      '  mcp-config      Print the block to paste into another MCP program (--format opencode|codex|vscode)',
       '  install-claude  Register agy-chrome-bridge MCP server in ~/.claude.json',
       '  token           Print the local pairing token (creates config if needed)',
       '  rotate-token    Save a new pairing token and stop the daemon that uses the old one',
@@ -216,6 +218,11 @@ export async function main(): Promise<void> {
     const { ok, lines } = await run(ctx, opts);
     console.log(lines.join('\n'));
     if (!ok) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === 'mcp-config') {
+    console.log(formatMcpConfig(createRealContext(), process.argv.slice(3)));
     return;
   }
 

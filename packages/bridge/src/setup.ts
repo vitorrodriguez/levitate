@@ -6,11 +6,14 @@ import {
   autostartFile,
   autostartPointsHere,
   buildVbs,
-  hasScheduledTask,
+  scheduledTaskState,
+  setScheduledTask,
+  taskCommand,
   manualAutostartHint,
   readAutostart,
 } from './autostart.js';
 import { generatePairingToken, parseExtensionIds } from './config.js';
+import { CLI_AGENTS, setupCliAgent } from './install-cli-agents.js';
 import type { CommandResult, InstallContext, InstallOptions } from './install-context.js';
 import { probePort, startDaemon, stopDaemon, type Target } from './install-daemon.js';
 import { readJsonFile, writeFileAtomic, writeJsonFile, type JsonObject } from './install-files.js';
@@ -156,22 +159,38 @@ export async function runSetup(ctx: InstallContext, opts: InstallOptions): Promi
         fail(`${label}: could not register the MCP.`);
         continue;
       }
-      did(`${label}: registrar o MCP "${MCP_NAME}"`);
+      did(`${label}: Register the MCP "${MCP_NAME}"`);
     }
     if (isLevitateEntry(servers[LEGACY_NAME])) {
-      if (dry || (await writeServer(ctx, agent, LEGACY_NAME, null))) did(`${label}: remover o registro antigo "${LEGACY_NAME}"`);
+      if (dry || (await writeServer(ctx, agent, LEGACY_NAME, null))) did(`${label}: Remove the old registration "${LEGACY_NAME}"`);
       else warn(`${label}: could not remove the old registration "${LEGACY_NAME}".`);
     }
   }
+
+  for (const agent of CLI_AGENTS) await setupCliAgent(ctx, agent, opts, receipt, saveReceipt, { keep, did, warn, fail });
 
   // Autostart.
   if (!opts.noAutostart) {
     const target = autostartFile(ctx);
     const existing = readAutostart(ctx);
     const wanted = buildVbs(ctx);
+    const task = await scheduledTaskState(ctx);
+    // With a configuration folder of its own, this installation has its own port: the other one may stay.
+    if (task === 'other' && !ctx.configDirOverride) {
+      receipt.taskDisabled = true;
+      saveReceipt();
+      if (dry || (await setScheduledTask(ctx, false))) did('Turn off the scheduled task that starts another installation of Levitate');
+      else {
+        delete receipt.taskDisabled;
+        saveReceipt();
+        warn(`A scheduled task starts another installation of Levitate, and Windows did not let it be turned off. Run as administrator: ${taskCommand(false)}`);
+      }
+    } else if (task === 'unknown') {
+      warn('A scheduled task called "Levitate Daemon" runs something that was not recognised. It was not changed.');
+    }
     if (!target) warn(manualAutostartHint(ctx));
     else if (existing?.equals(wanted)) keep('Already starts with the system');
-    else if (!existing && (await hasScheduledTask(ctx))) keep('Already starts with the system, by a scheduled task');
+    else if (!existing && task === 'here') keep('Already starts with the system, by a scheduled task');
     else {
       receipt.autostart ??= {
         previous: existing && !autostartPointsHere(ctx, existing) ? existing.toString('base64') : null,
@@ -211,7 +230,7 @@ export async function runSetup(ctx: InstallContext, opts: InstallOptions): Promi
   }
 
   say('');
-  say('Passo manual:');
+  say('By hand:');
   say('  1. Open chrome://extensions and turn on "Developer mode".');
   say('  2. Click "Load unpacked" (or Reload, if the card is already there) and choose the folder:');
   say(`     ${ctx.extensionDir}`);

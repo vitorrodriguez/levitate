@@ -1,4 +1,5 @@
 import {
+  CALL_CANCELLED,
   isActivationKey,
   isTypedCharacter,
   sanitizeNetworkJsonPayload,
@@ -12,6 +13,7 @@ import {
   type SensitivityContext,
   type ToolResult,
   type ToolTelemetry,
+  stepHost,
 } from '@agy-chrome/shared';
 import type { BlockedTarget } from '../page/guard.js';
 import {
@@ -155,6 +157,10 @@ interface CallNotes {
   onEnd: Array<() => void>;
   /** The call has already answered the agent: what is left of it must not act. */
   abandoned: boolean;
+  /** Abandoned because nobody waits for the answer, and not by the page or the person. */
+  cancelled?: boolean;
+  /** Tab it is using. */
+  tabId?: number;
   /** Answers right away, without waiting for the page. */
   giveUp: (result: ToolResult) => void;
   /** What the person sees of this call while it runs. */
@@ -389,6 +395,8 @@ export class ToolExecutor {
   private readonly stopsByScope = new Map<string, number>();
   /** Calls in progress of each conversation or agent. */
   private readonly runningCalls = new Map<string, number>();
+  /** Calls not yet answered, by the id of the request. */
+  private readonly calls = new Map<string, CallNotes>();
   /**
    * Last page_state lines each agent session saw per tab (key `${tabId}|${scopeKey}`), used
    * for compact diffs. Scoped per session so one agent never gets a diff against state
@@ -842,7 +850,7 @@ export class ToolExecutor {
     const timer = setTimeout(() => {
       this.idleHideTimers.delete(tabId);
       this.activeOverlayTabs.delete(tabId);
-      void setTabActiveOverlay(tabId, false);
+      void setTabActiveOverlay(tabId, false, undefined, 'done');
     }, delayMs);
     this.idleHideTimers.set(tabId, timer);
   }
@@ -936,6 +944,25 @@ export class ToolExecutor {
     await this.stopConversation(sessionId);
   }
 
+  /**
+   * Whoever asked is no longer waiting. The step already in the page ends there; no other one starts, and the
+   * request on screen goes away. An unknown id has already ended, or belonged to a previous service worker.
+   */
+  cancelCall(requestId: string): void {
+    const call = this.calls.get(requestId);
+    if (!call || call.abandoned) return;
+    call.cancelled = true;
+    call.giveUp({ ...CALL_CANCELLED });
+    const shared = [...this.calls.values()].some((other) => other.tabId === call.tabId && !other.abandoned);
+    // Sent before anything else can start in this tab: it does not reach the next call.
+    if (call.tabId !== undefined && !shared) void stopPageWork(call.tabId);
+  }
+
+  /** The connection dropped, and the server has already answered for all of them. */
+  cancelAllCalls(): void {
+    for (const requestId of [...this.calls.keys()]) this.cancelCall(requestId);
+  }
+
   stopRunningCalls(): void {
     this.stops += 1;
     this.turns.clear();
@@ -952,7 +979,8 @@ export class ToolExecutor {
     tool: BrowserToolName,
     args: Record<string, unknown>,
     source: 'mcp' | 'sidepanel',
-    scope: { caller?: string; sessionId?: string } = {}
+    scope: { caller?: string; sessionId?: string } = {},
+    requestId: string = crypto.randomUUID()
   ): Promise<ToolResult> {
     let giveUp: CallNotes['giveUp'] = () => {};
     const gaveUp = new Promise<ToolResult>((resolve) => (giveUp = resolve));
@@ -986,9 +1014,11 @@ export class ToolExecutor {
       abandoned: false,
       giveUp: (early) => {
         call.abandoned = true;
+        this.safety.withdraw(call);
         giveUp(early);
       },
     };
+    this.calls.set(requestId, call);
     let result: ToolResult | undefined;
     try {
       result = await Promise.race([this.run(tool, args, source, scope, call), gaveUp]);
@@ -1000,6 +1030,7 @@ export class ToolExecutor {
         }
       }
     } finally {
+      this.calls.delete(requestId);
       const others = this.runningCalls.get(scopeKey)! - 1;
       if (others > 0) this.runningCalls.set(scopeKey, others);
       else this.runningCalls.delete(scopeKey);
@@ -1025,7 +1056,8 @@ export class ToolExecutor {
     const scopeKey = scope.sessionId || scope.caller || source;
     const stopCount = () => this.stops + (this.stopsByScope.get(scopeKey) ?? 0);
     const stopsBefore = stopCount();
-    const stopped = () => stopCount() !== stopsBefore || call.abandoned;
+    const stoppedByPerson = () => stopCount() !== stopsBefore;
+    const stopped = () => stoppedByPerson() || call.abandoned;
     const assertRunning = () => {
       if (stopped()) throw new ActionRefused('STOPPED', STOPPED);
     };
@@ -1039,11 +1071,17 @@ export class ToolExecutor {
     // Opened after approval and closed in the finally: only what our action triggers counts.
     let endDownloadAction: (() => void) | null = null;
 
+    /** Where a batch of the panel's agent happens, for the log to say. It stays out of the conversation. */
+    let logHost: string | undefined;
     const emitActivity = (
       status: ActivityEntry['status'],
       summary: string,
       error?: string
     ) => {
+      if (call.cancelled && status !== 'ok' && !stoppedByPerson()) {
+        status = 'error';
+        ({ summary, error } = CALL_CANCELLED);
+      }
       this.onActivity({
         id: activityId,
         timestamp: new Date().toISOString(),
@@ -1051,7 +1089,7 @@ export class ToolExecutor {
         tool,
         status,
         summary: this.typed.redact(forHuman(summary)),
-        step: call.step.value,
+        step: logHost && !call.step.value.host ? { ...call.step.value, host: logHost } : call.step.value,
         ...(agent ? { agent } : {}),
         durationMs: status === 'ok' || status === 'error' || status === 'denied'
           ? Date.now() - startedAt
@@ -1061,7 +1099,7 @@ export class ToolExecutor {
     };
     /** Notice over the page: only the action type, because the target name is already on it. */
     const showOverlay = (tabId: number): Promise<void> =>
-      setTabActiveOverlay(tabId, true, texts.step.now({ kind: call.step.kind })[0]);
+      setTabActiveOverlay(tabId, true, { what: texts.step.now({ kind: call.step.kind })[0] });
 
     emitActivity('running', `Running ${tool}`);
 
@@ -1073,6 +1111,7 @@ export class ToolExecutor {
      */
     const useTab = async (tabId: number): Promise<void> => {
       this.setCurrentTab(scopeKey, tabId);
+      call.tabId = tabId;
       if (agent) {
         const tab = await chrome.tabs.get(tabId).catch(() => null);
         call.step.at(tabId, tab?.url || tab?.pendingUrl);
@@ -1081,7 +1120,9 @@ export class ToolExecutor {
       // Just reading does not attach the debugger, which shows a bar in the person's Chrome.
       if (awakeTabId === tabId || (READ_TOOLS.has(tool) && !isDebuggerAttached(tabId))) return;
       // Nothing runs on a blocked domain; navigating away from it calls this function again.
-      if (!(await assertTabInManagedGroup(tabId).catch(() => null))) return;
+      const allowed = await assertTabInManagedGroup(tabId).catch(() => null);
+      if (!allowed) return;
+      if (tool === 'chrome_dom_action') logHost ??= stepHost(allowed.url || allowed.pendingUrl);
       const hold = await keepTabAwake(tabId);
       call.onEnd.push(hold.release);
       if (hold.ok) {
@@ -1178,6 +1219,7 @@ export class ToolExecutor {
           hidden: params.hidden,
           clean: (text) => this.secrets.redact(forHuman(text)),
           scope: grantScope,
+          call,
           agent,
           timeoutMs: startedAt + APPROVAL_BUDGET_MS - Date.now(),
           onAsk: () => {
@@ -1205,6 +1247,7 @@ export class ToolExecutor {
             return { ok: false, summary: msg, error: 'ORIGIN_CHANGED' };
           }
         }
+        assertRunning();
         emitActivity('running', params.summary);
         return null;
       };
@@ -3120,14 +3163,14 @@ export class ToolExecutor {
       };
     } finally {
       endDownloadAction?.();
-      if (overlayTabId !== null && stopped()) {
+      if (overlayTabId !== null && stopped() && (!call.cancelled || stoppedByPerson())) {
         // The overlay goes away on stop. It only stays if another call is already using the tab.
-        if (!this.activeOverlayTabs.has(overlayTabId)) await setTabActiveOverlay(overlayTabId, false);
+        if (!this.activeOverlayTabs.has(overlayTabId)) await setTabActiveOverlay(overlayTabId, false, undefined, 'stopped');
       } else if (overlayTabId !== null) {
         this.touchTab(overlayTabId);
         this.trackTurnTab(scopeKey, overlayTabId, false);
         this.activeOverlayTabs.add(overlayTabId);
-        await setTabActiveOverlay(overlayTabId, true, 'Levitate');
+        await setTabActiveOverlay(overlayTabId, true);
         if (this.turns.size === 0) {
           this.scheduleIdleHide(overlayTabId, 15000);
         }

@@ -11,7 +11,7 @@ import { newNonce, signProof } from '../src/auth-proof.js';
 import { getDaemonState, requestDaemon } from '../src/daemon-client.js';
 import { callDaemonTool } from '../src/mcp-server.js';
 import type { BridgeConfig } from '../src/config.js';
-import { TOKEN, comDaemon, conectar } from './helpers.js';
+import { TOKEN, comDaemon, conectar, esperar } from './helpers.js';
 
 // If a case finds the port empty, `callDaemonTool` tries to start a daemon. With its own folder and port,
 // it is never that of the installation in use.
@@ -137,6 +137,39 @@ describe('daemon HTTP client', () => {
         assert.equal(ouvido.length, 1);
       }
     );
+  });
+
+  it('whoever stops waiting tells the extension, once and only then', { timeout: 20_000 }, async () => {
+    await comDaemon(async ({ port }) => {
+      const recebidas: Record<string, unknown>[] = [];
+      let responde = true;
+      const ws = await conectar(port, TOKEN, (msg, socket) => {
+        if (!/^rpc:/.test(String(msg.type))) return;
+        recebidas.push(msg);
+        if (responde) socket.send(JSON.stringify({ type: 'rpc:response', requestId: msg.requestId, result: { ok: true, summary: 'x' } }));
+      });
+      const config = { ...alvo(port), workspaceDir: '', agyBinary: '', useSandbox: true, autoLaunchChrome: false } as BridgeConfig;
+      assert.equal((await callDaemonTool(config, 'chrome_group_status', {}, 'x', new AbortController().signal)).ok, true);
+      await esperar(100);
+      assert.deepEqual(recebidas.map((m) => m.type), ['rpc:request'], 'cancelled what had ended');
+
+      responde = false;
+      const gone = new AbortController();
+      const chamada = callDaemonTool(config, 'chrome_group_status', {}, 'x', gone.signal);
+      while (recebidas.length < 2) await esperar(10);
+      gone.abort();
+      assert.equal((await chamada).ok, false);
+      while (recebidas.length < 3) await esperar(10);
+      assert.deepEqual(recebidas[2], { type: 'rpc:cancel', requestId: recebidas[1]!.requestId });
+      // The late answer of the extension has nowhere to go, and does no harm.
+      ws.send(JSON.stringify({ type: 'rpc:response', requestId: recebidas[1]!.requestId, result: { ok: true, summary: 'x' } }));
+
+      // Given up before asking: nothing goes out, not even to start a daemon.
+      assert.equal((await callDaemonTool(config, 'chrome_group_status', {}, 'x', AbortSignal.abort())).error, 'BRIDGE_RPC_FAILED');
+      await esperar(100);
+      assert.equal(recebidas.length, 3);
+      ws.close();
+    });
   });
 
   it('nobody on the port is "offline"', async () => {

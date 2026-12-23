@@ -3,7 +3,7 @@
  * panel and the notice over the page use them from here. `en` has the type of `pt`, so one missing in
  * either is a compile error.
  */
-import { LET_CONTINUE, type ActionStep, type AgentLabel, type StepKind, type StepState } from '@agy-chrome/shared';
+import { AGENT_LABELS, LET_CONTINUE, type ActionStep, type AgentLabel, type StepKind, type StepState } from '@agy-chrome/shared';
 
 /**
  * Piece of a sentence copied from the page: the panel shows it highlighted and never mixes it with its own
@@ -127,7 +127,8 @@ function phrases(
 
 /** `other`: what to call an unrecognized one, when alone and from the second on. */
 function agentName({ agent, n }: AgentLabel, other: readonly [one: string, more: string]): string {
-  const name = agent === 'antigravity' ? 'Antigravity' : agent === 'claude' ? 'Claude Code' : other[n > 1 ? 1 : 0];
+  // A name this version does not know falls in the generic one.
+  const name = agent !== 'other' && Object.hasOwn(AGENT_LABELS, agent) ? AGENT_LABELS[agent] : other[n > 1 ? 1 : 0];
   return n > 1 ? `${name} ${n}` : name;
 }
 
@@ -142,15 +143,19 @@ function duration(ms: number): string {
 
 const pt = {
   htmlLang: 'pt-BR',
+  /** Last word of the notice over the page. */
+  page: { done: 'Pronto', stopped: 'Parado' },
   panel: {
-    heroCaption: 'Peça algo e acompanhe aqui',
+    heroCaption: 'O que você quer fazer no navegador?',
     connection: 'Ligação com o programa local',
     connected: 'ligado',
     disconnected: 'desligado',
     addTab: 'Pôr a aba atual no grupo do Levitate',
     handoff: 'Abrir esta conversa no Antigravity',
     menu: 'Mais opções',
-    group: (title: string, tabs: number) => `${title} · ${tabs}`,
+    /** State in words, beside the name. */
+    state: (connected: boolean, tabs: number): string =>
+      !connected ? 'Desconectado' : tabs === 0 ? 'Conectado' : tabs === 1 ? 'Conectado, 1 aba' : `Conectado, ${tabs} abas`,
     adoptFailed: 'Não deu para pôr esta aba no grupo. Páginas do Chrome e sites bloqueados não entram.',
   },
   step: phrases(PT, (name) => `“${name}”`, {
@@ -165,12 +170,15 @@ const pt = {
     thinking: 'Pensando…',
     writing: 'Escrevendo a resposta…',
     /** After the turn: "6 ações em 12 s". */
+    /** How long one step took. */
+    took: (ms: number): string => (ms < 950 ? `${(Math.max(ms, 50) / 1000).toFixed(1).replace('.', ',')} s` : duration(ms)),
     summary: (actions: number, ms: number | undefined): string => {
       const count = actions === 0 ? 'Nenhuma ação' : actions === 1 ? '1 ação' : `${actions} ações`;
       return ms === undefined ? count : `${count} em ${duration(ms)}`;
     },
     stopped: 'Você parou',
     noSteps: 'Nenhuma ação ainda',
+    notApproved: 'Não autorizado',
   },
   chat: {
     empty: '(Terminou sem escrever nada.)',
@@ -283,6 +291,10 @@ const pt = {
     groupNameRefused: 'O nome do grupo não pode ter *, ? nem \\. Ficou o anterior.',
     theme: 'Tema',
     themes: { system: 'Igual ao do computador', light: 'Claro', dark: 'Escuro' },
+    themeColor: 'Cor do tema',
+    themeColors: { signal: 'Sinal', bottle: 'Garrafa', plum: 'Ameixa' },
+    textSize: 'Tamanho do texto',
+    textSizes: { compact: 'Compacto', normal: 'Normal', large: 'Grande' },
     follow: 'Acompanhar a aba em uso',
     followHint: 'O Chrome passa a mostrar a aba em que o agente está trabalhando.',
     checkUpdates: 'Avisar quando houver versão nova',
@@ -309,7 +321,7 @@ const pt = {
     refusedSettings: (names: string) => `Não aplicados, porque deixariam a proteção mais fraca: ${names}. Se quiser, mude à mão.`,
     names: {
       safetyMode: 'modo de aprovação', useSandbox: 'modo isolado', groupTitle: 'nome do grupo', groupColor: 'cor do grupo',
-      theme: 'tema', maxGroupTabs: 'máximo de abas', selectedModel: 'modelo', blockedDomains: 'sites bloqueados',
+      theme: 'tema', themeColor: 'cor do tema', textSize: 'tamanho do texto', maxGroupTabs: 'máximo de abas', selectedModel: 'modelo', blockedDomains: 'sites bloqueados',
       followActiveTab: 'acompanhar a aba', checkUpdates: 'aviso de versão nova',
     },
     mode: 'Quando o agente pergunta antes de agir',
@@ -456,6 +468,7 @@ const pt = {
     status: { ok: 'Feito', error: 'Falhou', denied: 'Não aprovado', running: 'Em andamento', pending_approval: 'Esperando você' },
     from: { sidepanel: 'Pelo painel', mcp: 'Por um agente externo' },
     details: 'Detalhes técnicos',
+    batch: (n: number, site: string | undefined) => `${n} ações ${site ? `em ${site}` : 'na página'}`,
   },
   about: {
     title: 'Sobre o Levitate',
@@ -537,15 +550,17 @@ export type Texts = typeof pt;
 
 const en: Texts = {
   htmlLang: 'en',
+  page: { done: 'Done', stopped: 'Stopped' },
   panel: {
-    heroCaption: 'Ask for something and follow it here',
+    heroCaption: 'What do you want done in the browser?',
     connection: 'Connection to the local program',
     connected: 'connected',
     disconnected: 'disconnected',
     addTab: 'Add the current tab to the Levitate group',
     handoff: 'Open this conversation in Antigravity',
     menu: 'More options',
-    group: (title, tabs) => `${title} · ${tabs}`,
+    state: (connected, tabs) =>
+      !connected ? 'Disconnected' : tabs === 0 ? 'Connected' : tabs === 1 ? 'Connected, 1 tab' : `Connected, ${tabs} tabs`,
     adoptFailed: 'Could not add this tab to the group. Chrome pages and blocked sites cannot join.',
   },
   step: phrases(EN, (name) => `“${name}”`, {
@@ -559,12 +574,14 @@ const en: Texts = {
   status: {
     thinking: 'Thinking…',
     writing: 'Writing the answer…',
+    took: (ms) => (ms < 950 ? `${(Math.max(ms, 50) / 1000).toFixed(1)} s` : duration(ms)),
     summary: (actions, ms) => {
       const count = actions === 0 ? 'No actions' : actions === 1 ? '1 action' : `${actions} actions`;
       return ms === undefined ? count : `${count} in ${duration(ms)}`;
     },
     stopped: 'You stopped it',
     noSteps: 'No actions yet',
+    notApproved: 'Not approved',
   },
   chat: {
     empty: '(Finished without writing anything.)',
@@ -675,6 +692,10 @@ const en: Texts = {
     groupNameRefused: 'The group name cannot have *, ? or \\. The previous one was kept.',
     theme: 'Theme',
     themes: { system: 'Same as the computer', light: 'Light', dark: 'Dark' },
+    themeColor: 'Theme color',
+    themeColors: { signal: 'Signal', bottle: 'Bottle', plum: 'Plum' },
+    textSize: 'Text size',
+    textSizes: { compact: 'Compact', normal: 'Normal', large: 'Large' },
     follow: 'Follow the tab in use',
     followHint: 'Chrome shows the tab the agent is working on.',
     checkUpdates: 'Tell me when there is a new version',
@@ -701,7 +722,7 @@ const en: Texts = {
     refusedSettings: (names) => `Not applied, because they would weaken protection: ${names}. Change them by hand if you want.`,
     names: {
       safetyMode: 'approval mode', useSandbox: 'isolated mode', groupTitle: 'group name', groupColor: 'group color',
-      theme: 'theme', maxGroupTabs: 'most tabs', selectedModel: 'model', blockedDomains: 'blocked sites',
+      theme: 'theme', themeColor: 'theme color', textSize: 'text size', maxGroupTabs: 'most tabs', selectedModel: 'model', blockedDomains: 'blocked sites',
       followActiveTab: 'follow the tab', checkUpdates: 'new version notice',
     },
     mode: 'When the agent asks before acting',
@@ -847,6 +868,7 @@ const en: Texts = {
     status: { ok: 'Done', error: 'Failed', denied: 'Not approved', running: 'In progress', pending_approval: 'Waiting for you' },
     from: { sidepanel: 'From the panel', mcp: 'From an external agent' },
     details: 'Technical details',
+    batch: (n, site) => `${n} actions on ${site ?? 'the page'}`,
   },
   about: {
     title: 'About Levitate',

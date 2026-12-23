@@ -44,10 +44,20 @@ levitate/
 | `.gitignore` | What git does not keep. |
 | `docs/WARNINGS.md` | Risks, permissions and data, in plain words. Read it before installing. |
 | `docs/WARNINGS.pt-BR.md` | The same, in Portuguese. |
+| `docs/AGENTS_AND_MODELS.md` | Using OpenCode, Codex and other MCP programs and models: steps, warnings and what was tested. |
+| `docs/AGENTS_AND_MODELS.pt-BR.md` | The same, in Portuguese. |
 | `docs/DECISIONS.md` | Technical decisions and their reasons, by number (D1, D2 and so on). The code cites them. |
 | `docs/CODE_MAP.md` | This map. |
-| `docs/images/demo-*.gif` | The animation at the top of the README, in the light and dark themes. |
-| `docs/images/*.png` | Panel pictures used in the README. |
+| `docs/WHY.md` | Letter from the author: why Levitate exists. |
+| `docs/WHY.pt-BR.md` | The same, in Portuguese. |
+| `docs/images/motion-intro-*.gif` | The animated name at the top of the README, in the light and dark themes. |
+| `docs/images/motion-prompt-*.gif` | Illustration of a request that names a skill, and the agent carrying it out. |
+| `docs/images/motion-agents-*.gif` | Illustration of several agents using the same browser. |
+| `docs/images/demo-*.gif` | The recording of the approval request, in the invented shop. |
+| `docs/images/hero-*.gif` | The main recording: a long form filled in real time, then the approval request. |
+| `docs/images/presence-*.gif` | What Levitate draws on the page, and the person stopping it. |
+| `docs/images/personalize-*.gif` | Theme, colour and text size in the settings. |
+| `docs/images/*.png` | Still pictures of the panel. |
 | `CLAUDE.md` | Makes Claude Code read the rules in `AGENTS.md`. |
 | `CONTRIBUTING.md` | How to set up, test and propose changes. |
 | `CODE_OF_CONDUCT.md` | Code of conduct. |
@@ -116,6 +126,9 @@ levitate/
 | `packages/bridge/src/install-context.ts` | Install context: folders, port, external programs and command line options. |
 | `packages/bridge/src/install-files.ts` | Side-effect-free reads and atomic writes of the files touched by the install. |
 | `packages/bridge/src/install-mcp.ts` | Registers the MCP server in Claude Code and Antigravity. |
+| `packages/bridge/src/install-cli-agents.ts` | Registers, checks and removes it in OpenCode and Codex, with their own `mcp` commands. |
+| `packages/bridge/src/jsonc.ts` | Takes out or adds one property of a JSON file with comments, leaving the rest as it is. |
+| `packages/bridge/src/mcp-config.ts` | `mcp-config` command: the block to paste into another MCP program. |
 | `packages/bridge/src/install-daemon.ts` | Checks who uses the port; starts and stops the daemon only with proof that it is ours. |
 | `packages/bridge/src/install-receipt.ts` | Records what `setup` changed, so `uninstall` can undo it. |
 | `packages/bridge/src/pairing.ts` | Extension ID from the manifest `key`, and the list of accepted IDs. |
@@ -132,6 +145,8 @@ levitate/
 | `packages/bridge/test/outside-agents.test.ts` | Outside agent: false name, end of session, Stop and who may order a stop. |
 | `packages/bridge/test/chat-turns.test.ts` | Extension that drops and returns mid-turn, agent steps and the conversation tab. |
 | `packages/bridge/test/install.test.ts` | Tests the install in a temporary profile. |
+| `packages/bridge/test/install-agents.test.ts` | Tests OpenCode and Codex in a temporary profile, the file edits, `mcp-config` and the program names. |
+| `packages/bridge/test/tool-schemas.test.ts` | Keeps the tool schemas acceptable to APIs in the OpenAI format. |
 | `packages/bridge/test/native-host.test.ts` | Origin, format and size accepted by the program started by Chrome, and the ID list. |
 | `packages/bridge/test/helpers.ts` | Fake daemon and extension used by the tests. |
 | `packages/bridge/test/update-helpers.ts` | Fake installation, package and release server. |
@@ -154,6 +169,8 @@ levitate/
 | `packages/extension/vite.config.ts` | Builds the extension. |
 | `packages/extension/vite.guard.config.ts` | Builds the page guard as a single file. |
 | `packages/extension/public/manifest.json` | Extension identity and permissions. |
+| `packages/extension/public/fonts/*.woff2` | The panel font, Schibsted Grotesk, packed with the extension. |
+| `packages/extension/public/fonts/OFL.txt` | License of the font. |
 | `packages/extension/public/theme-boot.js` | Picks the theme before the first paint. |
 | `packages/extension/sidepanel.html` | Side panel structure. |
 | `packages/extension/src/sidepanel/main.ts` | Wires the panel screens together: chat, header, message box and draft. |
@@ -255,9 +272,21 @@ levitate/
 | `scripts/check-docs.mjs` | Checks links, images and file names in the public documents, and that each translation follows the original. |
 | `scripts/check-docs.test.mjs` | Plants one defect of each kind and checks that it is reported. |
 | `scripts/readme-images.mjs` | Records the images of the README in the lab, with an invented shop. |
+| `scripts/demo-form.mjs` | The long invented form of the main recording. |
+| `scripts/readme/common.mjs` | Options and small helpers of the recordings. |
+| `scripts/readme/shop.mjs` | The invented shop, served locally. |
+| `scripts/readme/scene.mjs` | The scripted agent, and the lab with one tab and the side panel beside it. |
+| `scripts/readme/story.mjs` | The short story told in the shop. |
+| `scripts/readme/demo.mjs` | The animation of the approval request. |
+| `scripts/readme/montage.mjs` | Records each side with the time of each frame and puts them together in a drawn window. |
+| `scripts/readme/hero.mjs` | The main recording, with its score. |
+| `scripts/readme/clips.mjs` | The short clips of the page and of the settings. |
+| `scripts/readme/stills.mjs` | The still pictures of the panel. |
+| `scripts/readme/review.mjs` | Every screen, theme and size, to look at. |
 | `scripts/generate-icons.mjs` | Generates the extension icons. |
 | `scripts/lab.mjs` | Starts a test environment isolated from the installation in use. |
 | `scripts/pilot-e2e.mjs` | End-to-end live test. |
+| `scripts/agents-e2e.mjs` | Live test with the real OpenCode and Codex, and a fake model (`npm run test:agents`). |
 | `scripts/security-e2e.mjs` | Live test with a hostile page. |
 | `scripts/focus-e2e.mjs` | Live test that the agent never switches the tab or window the person is using; also measures background timings. |
 | `scripts/performance-e2e.mjs` | Live performance test (`npm run test:performance`): how long the agent waits for nothing, how many calls it spends, and how often it hits the right target. |
@@ -284,6 +313,7 @@ levitate/
 | `scripts/release/extension-key.json` | Public key that fixes the extension identifier, the same as in the manifest. |
 | `scripts/release/leak-gate.mjs` | Guard against leaking secrets and personal data, on the folder and the zip. |
 | `scripts/release/leak-gate.test.mjs` | Plants one leak of each kind and checks that the guard rejects it. |
+| `scripts/release/leak-gate-author.json` | The author's name and the only files where the guard accepts it. |
 | `scripts/release/leak-gate-exceptions.json` | Test values the guard accepts, per file. |
 
 ## The path of an action

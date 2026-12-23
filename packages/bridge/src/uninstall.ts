@@ -1,12 +1,13 @@
 /** Undoes what `setup` did, and only while it is still as it left it. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { autostartFile, autostartPointsHere, readAutostart } from './autostart.js';
+import { autostartFile, autostartPointsHere, readAutostart, setScheduledTask, taskCommand } from './autostart.js';
+import { CLI_AGENTS, uninstallCliAgent } from './install-cli-agents.js';
 import type { CommandResult, InstallContext, InstallOptions } from './install-context.js';
 import { probePort, stopDaemon } from './install-daemon.js';
 import { isObject, readJsonFile, writeFileAtomic, writeJsonFile } from './install-files.js';
 import { LEGACY_NAME, MCP_NAME, hasAgent, pointsHere, readServers, writeServer } from './install-mcp.js';
-import { readReceipt, receiptPath } from './install-receipt.js';
+import { readReceipt, receiptPath, type Receipt } from './install-receipt.js';
 import { KEPT_CONFIGS, parseExtensionIds } from './config.js';
 import { nativeHostState, removeNativeHost } from './native-host-install.js';
 import { configPath, targetOf } from './setup.js';
@@ -50,7 +51,7 @@ export async function runUninstall(ctx: InstallContext, opts: InstallOptions): P
       continue;
     }
     if (pointsHere(ctx, servers[LEGACY_NAME])) {
-      if (dry || (await writeServer(ctx, agent, LEGACY_NAME, null))) did(`${agent}: remover "${LEGACY_NAME}"`);
+      if (dry || (await writeServer(ctx, agent, LEGACY_NAME, null))) did(`${agent}: Remove "${LEGACY_NAME}"`);
     }
     const current = servers[MCP_NAME];
     if (current === undefined) continue;
@@ -63,7 +64,13 @@ export async function runUninstall(ctx: InstallContext, opts: InstallOptions): P
       fail(`${agent}: could not undo the registration.`);
       continue;
     }
-    did(`${agent}: ${previous ? 'restaurar o registro anterior' : 'remover'} "${MCP_NAME}"`);
+    did(`${agent}: ${previous ? 'Restore the previous registration of' : 'Remove'} "${MCP_NAME}"`);
+  }
+
+  const keep = (text: string) => lines.push(`[ok]    ${text}`);
+  const keptCli: NonNullable<Receipt['cli']> = {};
+  for (const agent of CLI_AGENTS) {
+    if (await uninstallCliAgent(ctx, agent, dry, receipt, { keep, did, warn, fail })) keptCli[agent] = receipt.cli![agent];
   }
 
   // Returns ~/.claude.json to its previous form when setup was what created the file or the key.
@@ -99,6 +106,10 @@ export async function runUninstall(ctx: InstallContext, opts: InstallOptions): P
     }
     did(previous ? 'Restore the previous start with the system' : 'Stop starting with the system');
   }
+  if (receipt.taskDisabled) {
+    if (dry || (await setScheduledTask(ctx, true))) did('Turn on again the scheduled task of the other installation');
+    else warn(`Could not turn on again the scheduled task of the other installation. Run as administrator: ${taskCommand(true)}`);
+  }
 
   const config = readJsonFile(configPath(ctx));
   const running = config.state === 'ok' && (await probePort(targetOf(ctx, config.data))) !== 'offline';
@@ -131,6 +142,8 @@ export async function runUninstall(ctx: InstallContext, opts: InstallOptions): P
     }
     lines.push(`[ok]    Configuration and activity log kept in ${ctx.configDir} (--purge deletes them)`);
   }
+  // The rest of the record was used up above: only what could not be put back goes on.
+  if (!dry && ok && Object.keys(keptCli).length) writeJsonFile(receiptPath(ctx), { mcp: {}, cli: keptCli });
   lines.push('What is left: remove the extension in chrome://extensions ("Remove" button).');
   return { ok, lines };
 }

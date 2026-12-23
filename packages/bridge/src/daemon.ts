@@ -13,6 +13,7 @@ import {
   HEX_32_BYTES,
   isBrowserToolName,
   PROTOCOL_VERSION,
+  CALL_CANCELLED,
   SESSION_STOPPED,
   TOOL_SCHEMAS,
   validateScreenshotSavePath,
@@ -483,7 +484,9 @@ export function createBridgeDaemon(
     tool: string,
     rawArgs: Record<string, unknown>,
     source: 'mcp' | 'sidepanel',
-    meta: AgentClaim = {}
+    meta: AgentClaim = {},
+    /** Aborted when whoever asked is no longer waiting. */
+    signal?: AbortSignal
   ): Promise<ToolResult> => {
     const safetyMode = latestGroupStatus?.safetyMode;
     if (held) return { ok: false, summary: UPDATING_MESSAGE, error: UPDATING };
@@ -680,15 +683,15 @@ export function createBridgeDaemon(
       }
     }
 
+    // Opening Chrome may have taken a while.
+    if (signal?.aborted) return failWithAudit({ ...CALL_CANCELLED });
     const agent = source === 'mcp' ? agents.begin(meta) : undefined;
     return new Promise<ToolResult>((resolve) => {
-      const timer = setTimeout(() => {
-        pendingRpcs.delete(requestId);
-        const timeoutResult: ToolResult = {
-          ok: false,
-          summary: `Timed out waiting for Chrome extension response for ${tool}`,
-          error: 'RPC_TIMEOUT',
-        };
+      /** Nobody waits any more: the extension must not go on with it, nor keep the request on screen. */
+      const abandon = (result: ToolResult) => {
+        if (!pendingRpcs.delete(requestId)) return;
+        clearTimeout(timer);
+        sendToExtension({ type: 'rpc:cancel', requestId });
         audit.logToolCall({
           source,
           caller: meta.caller,
@@ -696,11 +699,21 @@ export function createBridgeDaemon(
           safetyMode,
           tool,
           args: validatedArgs,
-          result: timeoutResult,
+          result,
           durationMs: Date.now() - startedAt,
         });
-        resolve(timeoutResult);
-      }, RPC_TIMEOUT_MS);
+        resolve(result);
+      };
+      const timer = setTimeout(
+        () =>
+          abandon({
+            ok: false,
+            summary: `Timed out waiting for Chrome extension response for ${tool}. ${CALL_CANCELLED.summary}`,
+            error: 'RPC_TIMEOUT',
+          }),
+        RPC_TIMEOUT_MS
+      );
+      signal?.addEventListener('abort', () => abandon({ ...CALL_CANCELLED }), { once: true });
 
       pendingRpcs.set(requestId, {
         timer,
@@ -902,6 +915,10 @@ export function createBridgeDaemon(
     }
 
     if (req.method === 'POST' && urlPath === '/rpc/tool') {
+      const gone = new AbortController();
+      res.once('close', () => {
+        if (!res.writableFinished) gone.abort();
+      });
       try {
         const rawBody = await readBody(req);
         if (signedBodyHash && crypto.createHash('sha256').update(rawBody).digest('hex') !== signedBodyHash) {
@@ -933,7 +950,8 @@ export function createBridgeDaemon(
             client: said(body.client),
             sessionId,
             pid: typeof body.pid === 'number' ? body.pid : undefined,
-          }
+          },
+          gone.signal
         );
         const statusCode = result.error === 'EXTENSION_DISCONNECTED' ? 503 : 200;
         sendJson(res, statusCode, result);

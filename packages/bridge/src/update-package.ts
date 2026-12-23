@@ -21,7 +21,7 @@ const INSTALLER_FILES = new Set([
 ]);
 /** Nothing the system runs on its own: no `.exe`, no `.dll`, no `.node`, no `.cmd`. */
 const ALLOWED_FILE =
-  /^(?:package\.json|(?:packages\/bridge|node_modules)\/.*(?:\.(?:js|mjs|cjs|json)|\/(?:licen[sc]e|notice|copying)[A-Za-z0-9.-]*)|extension\/.*\.(?:js|css|html|json|png))$/i;
+  /^(?:package\.json|(?:packages\/bridge|node_modules)\/.*(?:\.(?:js|mjs|cjs|json)|\/(?:licen[sc]e|notice|copying)[A-Za-z0-9.-]*)|extension\/.*\.(?:js|css|html|json|png)|extension\/fonts\/(?:[a-z-]+\.woff2|OFL\.txt))$/i;
 const REQUIRED = [
   'package.json',
   'packages/bridge/package.json',

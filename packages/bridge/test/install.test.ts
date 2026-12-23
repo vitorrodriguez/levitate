@@ -8,7 +8,7 @@ import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildVbs } from '../src/autostart.js';
+import { buildVbs, scheduledTaskState } from '../src/autostart.js';
 import { createBridgeDaemon, type BridgeDaemon } from '../src/daemon.js';
 import { formatDoctor, runDoctor } from '../src/doctor.js';
 import { createAgySessionManager } from '../src/agy-runner.js';
@@ -59,6 +59,8 @@ async function perfil() {
     claudeJsonPath: path.join(homeDir, '.claude.json'),
     agyConfigPath: agyConfig,
     startupDir: path.join(homeDir, 'Inicializar'),
+    opencodeDirs: [path.join(homeDir, '.config', 'opencode')],
+    codexHome: path.join(homeDir, '.codex'),
     cliPath: path.join(root, 'packages', 'bridge', 'dist', 'src', 'cli.js'),
     nodePath: process.execPath,
     nodeVersion: '22.0.0',
@@ -194,6 +196,141 @@ describe('setup, doctor and uninstall in a temporary profile', () => {
     assert.equal(registro.size, 0);
     assert.ok(res.lines.some((l) => l.includes('Paste the token')));
     assert.throws(() => parseInstallArgs('setup', ['--extension-id', 'abc']), /Invalid extension ID/);
+  });
+
+  /** Windows with a scheduled task, that answers in the code page of the console. */
+  const comTarefa = (ctx: InstallContext, cli: string, { encode = (t: string) => t, denied = false, exact = true } = {}) => {
+    const tarefa = { ligada: true, mudancas: [] as string[] };
+    const { findProgram, run } = ctx;
+    ctx.findProgram = (name) => (name === 'schtasks' ? 'schtasks' : findProgram(name));
+    ctx.run = async (file, args) => {
+      const whole = /powershell/i.test(file) && args.join(' ').includes('Schedule.Service');
+      if (file !== 'schtasks' && !whole) return run(file, args);
+      if (whole && !exact) return { code: 1, stdout: '' };
+      if (args[0] === '/Change') {
+        if (denied) return { code: 1, stdout: '' };
+        tarefa.mudancas.push(args.at(-1)!);
+        tarefa.ligada = args.at(-1) === '/ENABLE';
+        return { code: 0, stdout: '' };
+      }
+      const escaped = cli.replace(/&/g, '&amp;');
+      const xml = `<?xml version="1.0"?><Task><Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers><Settings><Hidden>true</Hidden>${tarefa.ligada ? '' : '<Enabled>false</Enabled>'}</Settings><Actions Context="Author"><Exec><Command>conhost.exe</Command><Arguments>--headless "node.exe" "${escaped}" daemon</Arguments></Exec></Actions></Task>`;
+      return { code: 0, stdout: whole ? xml : encode(xml) };
+    };
+    return tarefa;
+  };
+  const cliDe = (...partes: string[]) => path.join(...partes, 'packages', 'bridge', 'dist', 'src', 'cli.js');
+
+  it('tells a scheduled task of this installation from the one of another, whatever the code page does to the accents', async () => {
+    const { ctx } = await perfil();
+    // UTF-8 read as such; code page 850 read as UTF-8; accents lost; the closest letter without accent.
+    const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    for (const encode of [(t: string) => t, (t: string) => t.replace(/[^\x00-\x7f]/g, '\uFFFD'), (t: string) => t.replace(/[^\x00-\x7f]+/g, '\u01C7'), plain]) {
+      comTarefa(ctx, ctx.cliPath, { encode });
+      assert.equal(await scheduledTaskState(ctx), 'here');
+      comTarefa(ctx, cliDe(ctx.homeDir, 'Área', 'antiga'), { encode });
+      assert.equal(await scheduledTaskState(ctx), 'other');
+      // A folder that only differs in an accent is another one.
+      const twin = ctx.cliPath.replace(/[^\x00-\x7f]/, '\u00e2');
+      assert.notEqual(twin, ctx.cliPath);
+      comTarefa(ctx, twin, { encode });
+      assert.equal(await scheduledTaskState(ctx), 'other');
+      // Without the exact text there is no telling: nobody turns off what may be our own.
+      if (encode('\u00e2') !== '\u00e2') {
+        for (const cli of [twin, ctx.cliPath]) {
+          const tarefa = comTarefa(ctx, cli, { encode, exact: false });
+          assert.equal(await scheduledTaskState(ctx), 'unknown');
+          assert.equal((await runSetup(ctx, { noDaemon: true, noAgy: true, noClaude: true, dryRun: true })).lines.some((l) => /Turn off/.test(l)), false);
+          assert.deepEqual(tarefa.mudancas, []);
+        }
+      }
+    }
+    ctx.cliPath = cliDe(ctx.homeDir, 'R&D');
+    comTarefa(ctx, ctx.cliPath);
+    assert.equal(await scheduledTaskState(ctx), 'here');
+    // The task does not carry the configuration folder: what it starts is the default one.
+    assert.equal(await scheduledTaskState({ ...ctx, configDir: path.join(ctx.homeDir, 'other') }), 'other');
+    comTarefa(ctx, 'C:\\tools\\backup.js');
+    assert.equal(await scheduledTaskState(ctx), 'unknown');
+    comTarefa(ctx, ctx.cliPath).ligada = false;
+    assert.equal(await scheduledTaskState(ctx), 'missing');
+    assert.equal(await scheduledTaskState({ ...ctx, platform: 'linux' }), 'missing');
+  });
+
+  it('turns off the task that starts another installation, says so in doctor, and uninstall turns it on again', async () => {
+    const { ctx } = await perfil();
+    const opts = { noDaemon: true, noAgy: true, noClaude: true };
+    const tarefa = comTarefa(ctx, cliDe(ctx.homeDir, 'antiga'));
+    const autostart = async () => (await runDoctor(ctx)).checks.find((c) => c.id === 'autostart')!;
+    assert.equal((await autostart()).level, 'warn');
+    assert.match((await autostart()).message, /another installation/);
+
+    const ensaio = await runSetup(ctx, { ...opts, dryRun: true });
+    assert.ok(ensaio.lines.some((l) => l.startsWith('[would] Turn off the scheduled task')));
+    assert.deepEqual(tarefa.mudancas, []);
+
+    assert.equal((await runSetup(ctx, opts)).ok, true);
+    assert.deepEqual(tarefa.mudancas, ['/DISABLE']);
+    assert.ok(fs.readFileSync(vbs(ctx)).equals(buildVbs(ctx)));
+    assert.equal((await autostart()).level, 'ok');
+    const segunda = await runSetup(ctx, opts);
+    assert.ok(!segunda.lines.some((l) => l.startsWith('[done]')), segunda.lines.join('\n'));
+
+    assert.equal((await runUninstall(ctx, {})).ok, true);
+    assert.deepEqual(tarefa.mudancas, ['/DISABLE', '/ENABLE']);
+    assert.equal(fs.existsSync(vbs(ctx)), false);
+  });
+
+  it('gives the command when Windows refuses to turn the task off, and does not promise to turn it on', async () => {
+    const { ctx } = await perfil();
+    comTarefa(ctx, cliDe(ctx.homeDir, 'antiga'), { denied: true });
+    const res = await runSetup(ctx, { noDaemon: true, noAgy: true, noClaude: true });
+    assert.equal(res.ok, true);
+    assert.ok(res.lines.some((l) => l.includes('schtasks /Change /TN "Levitate Daemon" /DISABLE')), res.lines.join('\n'));
+    assert.equal(ler(path.join(ctx.configDir, 'install-receipt.json')).taskDisabled, undefined);
+    assert.ok(fs.existsSync(vbs(ctx)));
+  });
+
+  it('leaves the task alone when it starts this installation, or when this one has its own configuration folder', async () => {
+    const { ctx } = await perfil();
+    const opts = { noDaemon: true, noAgy: true, noClaude: true };
+    const daqui = comTarefa(ctx, ctx.cliPath);
+    const res = await runSetup(ctx, opts);
+    assert.ok(res.lines.includes('[ok]    Already starts with the system, by a scheduled task'));
+    assert.equal(fs.existsSync(vbs(ctx)), false);
+
+    const separada = path.join(ctx.homeDir, 'separada');
+    const outra: InstallContext = { ...ctx, configDir: separada, configDirOverride: separada };
+    assert.equal((await runSetup(outra, opts)).ok, true);
+    assert.ok(fs.readFileSync(vbs(ctx)).equals(buildVbs(outra)));
+    assert.deepEqual(daqui.mudancas, []);
+    assert.equal((await runDoctor(outra)).checks.find((c) => c.id === 'autostart')!.level, 'ok');
+  });
+
+  it('two installations of the same program, each with its folder, do not undo each other', async () => {
+    const { ctx } = await perfil();
+    const opts = { noDaemon: true };
+    gravar(ctx.cliPath, '');
+    const separada = path.join(ctx.homeDir, 'separada');
+    const teste: InstallContext = { ...ctx, configDir: separada, configDirOverride: separada, port: await portaLivre() };
+    const entradas = () => [ler(ctx.claudeJsonPath), ler(ctx.agyConfigPath)].map((f) => f.mcpServers['agy-chrome-bridge']);
+
+    assert.equal((await runSetup(teste, opts)).ok, true);
+    assert.deepEqual(entradas().map((e) => e.env.AGY_BRIDGE_CONFIG_DIR), [separada, separada]);
+
+    // The normal one takes over: it does not carry the folder of the other.
+    assert.equal((await runSetup(ctx, opts)).ok, true);
+    assert.deepEqual(entradas().map((e) => e.env?.AGY_BRIDGE_CONFIG_DIR), [undefined, undefined]);
+    assert.ok(fs.readFileSync(vbs(ctx)).equals(buildVbs(ctx)));
+    const nivel = async (c: InstallContext) => (await runDoctor(c)).checks.filter((x) => x.id.startsWith('mcp-')).map((x) => x.level);
+    assert.deepEqual(await nivel(ctx), ['ok', 'ok']);
+    assert.deepEqual(await nivel(teste), ['warn', 'warn']);
+
+    // Removing the test one now leaves the normal one as it is.
+    const antes = foto(ctx);
+    const saida = await runUninstall(teste, {});
+    assert.equal(saida.ok, true, saida.lines.join('\n'));
+    assert.deepEqual(foto(ctx), antes);
   });
 
   it('/rpc/shutdown does not accept Bearer', async () => {
@@ -425,8 +562,10 @@ const RECORDER = `
 const cp = require('node:child_process');
 const { EventEmitter } = require('node:events');
 for (const name of ['spawn', 'execFile', 'exec', 'fork', 'spawnSync', 'execFileSync', 'execSync']) {
-  cp[name] = (file, args, options) => {
-    require('node:fs').appendFileSync(process.env.TEST_RECORD, JSON.stringify({ file, args, cwd: options?.cwd ?? null }) + '\\n');
+  cp[name] = (file, args, options, ...rest) => {
+    require('node:fs').appendFileSync(process.env.TEST_RECORD, JSON.stringify({ file, args: Array.isArray(args) ? args : [], cwd: options?.cwd ?? null }) + '\\n');
+    const done = [args, options, ...rest].find((arg) => typeof arg === 'function');
+    if (done) setImmediate(done, null, process.env.TEST_TASK_XML, '');
     return Object.assign(new EventEmitter(), { unref() {}, kill() {} });
   };
 }
@@ -441,7 +580,7 @@ describe('program planted in the current folder', () => {
   const withoutGuard = (): NodeJS.ProcessEnv =>
     Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:NoDefaultCurrentDirectoryInExePath|AGY_BRIDGE_CONFIG_DIR|PATH)$/i.test(name)));
 
-  it('the MCP server starts the task and the daemon by full path, away from the project folder', async () => {
+  for (const daqui of [true, false]) it(`the MCP server starts ${daqui ? 'the task and the daemon' : 'only the daemon when the task is of another installation'}, by full path, away from the project folder`, async () => {
     const base = fs.mkdtempSync(path.join(os.tmpdir(), 'levitate-project '));
     pastas.push(base);
     const home = path.join(base, 'home');
@@ -453,19 +592,21 @@ describe('program planted in the current folder', () => {
     const configDir = path.join(home, '.agy-chrome-bridge');
     gravar(path.join(configDir, 'config.json'), { host: '127.0.0.1', port: await portaLivre(), token: TOKEN, autoLaunchChrome: false });
     const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/cli.js');
+    const xml = `<Actions><Exec><Arguments>"${daqui ? path.resolve(cli) : 'C:\\old\\packages\\bridge\\dist\\src\\cli.js'}" daemon</Arguments></Exec></Actions>`;
+    const expected = windows ? [['/Query'], ...(daqui ? [['/Run']] : []), [path.resolve(cli)]] : [[path.resolve(cli)]];
     const mcp = spawn(process.execPath, ['--require', recorder, cli, 'mcp'], {
       cwd: project,
-      env: { ...withoutGuard(), USERPROFILE: home, HOME: home, PATH: ['.', '', path.dirname(process.execPath)].join(path.delimiter), TEST_RECORD: record },
+      env: { ...withoutGuard(), USERPROFILE: home, HOME: home, PATH: ['.', '', path.dirname(process.execPath)].join(path.delimiter), TEST_RECORD: record, TEST_TASK_XML: xml },
       stdio: ['pipe', 'ignore', 'ignore'],
     });
-    const started = (): Array<{ file: string; cwd: string | null }> =>
+    const started = (): Array<{ file: string; args: string[]; cwd: string | null }> =>
       fs.existsSync(record) ? fs.readFileSync(record, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
     try {
-      for (let i = 0; i < 150 && started().length < (windows ? 2 : 1); i += 1) await new Promise((r) => setTimeout(r, 100));
+      for (let i = 0; i < 150 && started().length < expected.length; i += 1) await new Promise((r) => setTimeout(r, 100));
     } finally {
       mcp.kill();
     }
-    assert.equal(started().length, windows ? 2 : 1, JSON.stringify(started()));
+    assert.deepEqual(started().map(({ args }) => [args[0]]), expected, JSON.stringify(started()));
     for (const { file } of started()) assert.ok(path.isAbsolute(file), file);
     if (windows) assert.match(started()[0]!.file, /\\System32\\schtasks\.exe$/i);
     assert.equal(started().at(-1)!.cwd, configDir);

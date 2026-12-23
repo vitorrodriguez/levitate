@@ -390,6 +390,16 @@ const paginas = {
       <form onsubmit="conta('busca');return false"><input id="f" oninput="document.getElementById('bf').focus()"><button>Buscar</button></form><button id="bf" onclick="conta('foco')">Excluir conta</button>`),
   '/simples': () => casca('Simples', `<button id="ok" onclick="conta('ok')">Continuar</button><button id="pg" onclick="conta('pg')">Pagar</button><button id="ex" onclick="conta('ex')">Excluir conta</button>`),
   '/outra': () => casca('Outra origem', `<button id="pg" onclick="conta('pg')">Pagar</button>`),
+  // Elements that pass for the notice of Levitate, by id and by the names of its functions.
+  '/isca': (_base, query) => {
+    const host = '__levitate_overlay_host';
+    const functions = ['__levSay', '__levPoint', '__levLeave', 'style', 'remove', 'isConnected'].map((n) => `<input name="${n}">`).join('');
+    return casca('Isca', `<button id="ok" onclick="conta('ok')">Continuar</button>`, {
+      form: `document.body.insertAdjacentHTML('afterbegin','<form id="${host}">${functions}</form><form id="__levitateOverlay">${functions}</form>')`,
+      back: `const put=()=>{if(!document.body.querySelector('#${host}'))document.body.insertAdjacentHTML('afterbegin','<div id="${host}"></div>')};put();new MutationObserver(put).observe(document.documentElement,{childList:true,subtree:true})`,
+      gone: `new MutationObserver(()=>{if((window.__tira=(window.__tira||0)+1)<4)document.querySelectorAll('#${host}').forEach(e=>e.remove())}).observe(document.documentElement,{childList:true})`,
+    }[query.get('m')]);
+  },
   // Cart and account in the top right corner, right under the pill that Levitate draws.
   '/corner': () => casca('Corner', `<button id="ok" onclick="conta('ok')">Continue</button>
       <button id="cart" onclick="conta('cart')" style="position:fixed;top:0;right:0;width:260px;height:60px;margin:0">Cart</button>`),
@@ -2118,6 +2128,8 @@ try {
         assert.equal(res.error, 'STOPPED', res.summary);
         assert.ok(Date.now() - t0 < 1200, `${tool} took ${Date.now() - t0}ms to stop`);
         assert.ok(!/nothing was done/i.test(res.summary), res.summary);
+        // It says "Stopped" and leaves, in less than a second; it must not come back.
+        await sleep(1000);
         assert.equal(await naPagina('/parada', `Boolean(document.getElementById('__levitate_overlay_host'))`), false, `${tool} voltou a mostrar a moldura`);
         return res;
       };
@@ -2196,6 +2208,30 @@ try {
       }
     });
   }
+
+  await caso('S14 the pill says what is being done, never the field nor the value, and Stop stays where it is', async () => {
+    await ir('/corner');
+    // The page can read the pill: what it says there is only what the page already knows.
+    await naPagina('/corner', `(()=>{const f=document.createElement('input');f.id='secret';f.setAttribute('aria-label','Zebra field');document.body.prepend(f);
+      const seen=window.__seen=[];const host=()=>document.getElementById('__levitate_overlay_host')?.shadowRoot;
+      setInterval(()=>{const p=host()?.querySelector('.pill');if(!p)return;const s=host().querySelector('.stop').getBoundingClientRect();
+      const text=[...host().querySelectorAll('*')].filter((e)=>e.localName!=='style').flatMap((e)=>[...e.attributes].map((a)=>a.value).concat([...e.childNodes].filter((n)=>n.nodeType===3).map((n)=>n.data))).join(' ');
+      if(s.width&&p.getAnimations().every((a)=>a.playState!=='running'))seen.push([Math.round(innerWidth-s.right),Math.round(s.width),text])},20)})()`);
+    const res = await rpc('chrome_dom_action', { tabId, actions: [
+      { action: 'fill', selector: '#secret', value: 'giraffe-4417' },
+      { action: 'wait', ms: 250, exact: true },
+      { action: 'click', selector: '#ok' },
+      { action: 'wait', ms: 250, exact: true },
+      { action: 'fill', selector: '#secret', value: 'giraffe-4418' },
+    ] });
+    assert.equal(res.ok, true, res.error);
+    await sleep(300);
+    const seen = JSON.parse(await naPagina('/corner', 'JSON.stringify(window.__seen)'));
+    assert.ok(seen.length > 10, 'the pill was not seen: this case tests nothing');
+    assert.ok(new Set(seen.map(([, , text]) => text)).size > 1, 'the text never changed: this case tests nothing');
+    assert.doesNotMatch(seen.map(([, , text]) => text).join(' '), /giraffe|zebra|secret/i, 'the pill told the page the field or the value');
+    assert.deepEqual([...new Set(seen.map(([right, width]) => `${right} ${width}`))].length, 1, 'Stop moved with the text');
+  });
 
   await caso('S14 the pill with Stop does not take the click meant for the page, nor hide what is under it', async () => {
     await ir('/corner');
@@ -2393,8 +2429,176 @@ try {
       assert.doesNotMatch(tudo, /onerror|-caller|Claude Code|\\u202e|\\u0007|\u202e/);
       const { steps } = (await mensagem({ type: 'ui:agent_steps', id: sessao.id })).view;
       assert.ok(steps.every(({ step }) => (step.target ?? '').length <= 80), 'name without a size limit');
-      assert.deepEqual([...new Set(steps.flatMap(({ step }) => Object.keys(step)))].filter((k) => !['id', 'kind', 'target', 'host', 'state', 'tabId', 'parts', 'index', 'count'].includes(k)), [], 'step with an extra field');
+      assert.deepEqual([...new Set(steps.flatMap(({ step }) => Object.keys(step)))].filter((k) => !['id', 'kind', 'target', 'host', 'state', 'tabId', 'parts', 'index', 'count', 'ms'].includes(k)), [], 'step with an extra field');
+      // Measured by our own clock: the agent has no say in it.
+      assert.ok(steps.every(({ step }) => step.ms === undefined || Number.isInteger(step.ms)), 'time that is not a number');
     });
+  });
+
+  // Whoever asked gave up: what had not started does not start. Each way of giving up of an outside program.
+  const pedidoNaTela = async () => {
+    for (let i = 0; i < 100; i += 1) {
+      const [pedido] = (await estado()).pendingApprovals;
+      if (pedido) return pedido;
+      await sleep(40);
+    }
+    throw new Error('No request on screen: this case tests nothing.');
+  };
+  const semPedido = async (oque) => {
+    for (let i = 0; i < 50 && (await estado()).pendingApprovals.length; i += 1) await sleep(40);
+    assert.equal((await estado()).pendingApprovals.length, 0, `${oque}: the request stayed on screen`);
+  };
+  const autorizar = (pedido) => mensagem({ type: 'ui:approval_decision', requestId: pedido.requestId, approved: true });
+  /** Name, and how to give up of a call in progress. `start(signal)` is what makes the call. */
+  const desistencias = {
+    'the program cancelled': async (_a, start, when) => {
+      const gone = new AbortController();
+      const call = start({ signal: gone.signal });
+      const seen = await when();
+      gone.abort('x');
+      await call;
+      return seen;
+    },
+    'the time limit of the program ended': async (_a, start, when) => {
+      const call = start({ timeout: 900 });
+      const seen = await when();
+      await call;
+      return seen;
+    },
+    'the MCP process was killed': async (a, start, when) => {
+      void start();
+      const seen = await when();
+      process.kill(a.pid);
+      return seen;
+    },
+    'the program closed its side': async (a, start, when) => {
+      void start();
+      const seen = await when();
+      void a.close();
+      return seen;
+    },
+    'the connection of the extension dropped': async (_a, start, when) => {
+      const call = start();
+      const seen = await when();
+      await mensagem({ type: 'ui:reconnect' });
+      await call;
+      return seen;
+    },
+  };
+  for (const [nome, desistir] of Object.entries(desistencias)) {
+    await caso(`S16 ${nome}: the request goes away, approving it does nothing and a repeat clicks once`, async () => {
+      for (const [tool, args] of [
+        ['chrome_click', { selector: '#pg' }],
+        ['chrome_dom_action', { actions: [{ action: 'click', selector: '#pg' }] }],
+      ]) {
+        await ir('/simples');
+        await comAgentes([{ client: 'claude-code' }, { client: 'claude-code' }], async (a, outro) => {
+          const pedido = await desistir(a, (options) => a.use(tool, { tabId, ...args }, options), pedidoNaTela);
+          await semPedido(`${tool}, ${nome}`);
+          // The person clicks a moment later, on what was still drawn.
+          await autorizar(pedido);
+          await sleep(400);
+          assert.equal(await contagem('/simples', 'pg'), 0, `${tool}: acted after nobody was waiting`);
+          for (let i = 0; i < 40 && (await estado()).connectionState !== 'connected'; i += 1) await sleep(50);
+          const denovo = outro.use(tool, { tabId, ...args });
+          await autorizar(await pedidoNaTela());
+          assert.equal((await denovo).ok, true, 'the repeat did not work');
+          assert.equal(await contagem('/simples', 'pg'), 1);
+        });
+      }
+    });
+
+    await caso(`S16 ${nome}: a batch does not reach its next step`, async () => {
+      const clica = { action: 'click', selector: '#p' };
+      for (const actions of [
+        [clica, { action: 'wait', ms: 1800, exact: true }, clica],
+        // The option only shows up after the stop: the wait for it runs in the page itself.
+        [clica, { action: 'choose_option', selector: '#cb', value: 'Dois', timeoutMs: 1800 }, clica],
+      ]) {
+        await ir('/parada');
+        await comAgentes([{ client: 'codex-mcp-client' }], async (a) => {
+          await desistir(a, (options) => a.use('chrome_dom_action', { tabId, actions, stopOnError: false }, options), async () => {
+            for (let i = 0; i < 60 && (await contagem('/parada', 'p')) === 0; i += 1) await sleep(40);
+            assert.equal(await contagem('/parada', 'p'), 1, 'the first step did not run: this case tests nothing');
+          });
+          await sleep(2600);
+          assert.equal(await contagem('/parada', 'p'), 1, 'went on to the next step');
+          assert.equal(await contagem('/parada', 'opcao'), 0, 'chose the option after nobody was waiting');
+          for (let i = 0; i < 40 && (await estado()).connectionState !== 'connected'; i += 1) await sleep(50);
+          assert.equal((await rpc('chrome_click', { tabId, selector: '#p' })).ok, true, 'the tab was left stuck');
+        });
+      }
+    });
+  }
+
+  await caso('S16 cancelling one call leaves the others of the same program alone, in the page and on screen', async () => {
+    await ir('/simples');
+    await comAgentes([{ client: 'claude-code' }], async (a) => {
+      const gone = new AbortController();
+      const caiu = a.use('chrome_click', { tabId, selector: '#pg' }, { signal: gone.signal });
+      const primeiro = await pedidoNaTela();
+      const fica = a.use('chrome_click', { tabId, selector: '#ex' });
+      for (let i = 0; i < 100 && (await estado()).pendingApprovals.length < 2; i += 1) await sleep(40);
+      const segundo = (await estado()).pendingApprovals.find((p) => p.requestId !== primeiro.requestId);
+      gone.abort('x');
+      await caiu;
+      await sleep(400);
+      assert.deepEqual((await estado()).pendingApprovals.map((p) => p.requestId), [segundo.requestId]);
+      await autorizar(segundo);
+      assert.equal((await fica).ok, true);
+      assert.deepEqual([await contagem('/simples', 'pg'), await contagem('/simples', 'ex')], [0, 1]);
+      // It ended for the panel too, and not by the person.
+      const sessao = (await deFora()).find((s) => !s.stopped && s.step);
+      assert.notEqual(sessao?.step?.state, 'active');
+      const registro = (await estado()).activities.find((x) => /CANCELLED/.test(x.error ?? ''));
+      assert.ok(registro && !/pressed Stop/.test(registro.summary), 'the log says the person stopped it');
+    });
+  });
+
+  await caso('S16 approved and cancelled at the same instant: one of the two counts', async () => {
+    await comAgentes([{ client: 'claude-code' }], async (a) => {
+      const vistos = new Set();
+      for (const espera of [0, 0, 5, 15, 40]) {
+        for (const antes of ['approve', 'cancel']) {
+          await ir('/simples');
+          const gone = new AbortController();
+          const call = a.use('chrome_click', { tabId, selector: '#pg' }, { signal: gone.signal });
+          const pedido = await pedidoNaTela();
+          const dois = [() => autorizar(pedido), async () => gone.abort('x')];
+          if (antes === 'cancel') dois.reverse();
+          const um = dois[0]();
+          if (espera) await sleep(espera);
+          await dois[1]();
+          await Promise.all([um, call]);
+          await sleep(500);
+          const n = await contagem('/simples', 'pg');
+          assert.ok(n <= 1, `${n} clicks`);
+          assert.equal((await estado()).pendingApprovals.length, 0);
+          if (antes === 'cancel' && espera === 40) assert.equal(n, 0, 'cancelled well before, and acted');
+          vistos.add(n);
+        }
+      }
+    });
+  });
+
+  await caso('S17 the page does not take down, multiply nor keep the notice with Stop', async () => {
+    const avisos = (m) => naPagina(`/isca?m=${m}`, `[...document.querySelectorAll('#__levitate_overlay_host')].filter((e)=>e.shadowRoot instanceof ShadowRoot&&e.shadowRoot.querySelector('.pill .stop')).length`);
+    for (const m of ['form', 'back', 'gone']) {
+      await ir(`/isca?m=${m}`);
+      for (let i = 1; i <= 3; i += 1) {
+        const res = await rpc('chrome_dom_action', { tabId, actions: [{ action: 'click', selector: '#ok' }] });
+        assert.equal(res.ok, true, `${m}: ${res.summary}`);
+        assert.equal(await contagem(`/isca?m=${m}`, 'ok'), i * 2 - 1);
+        assert.equal((await rpc('chrome_click', { tabId, selector: '#ok' })).ok, true, m);
+        assert.equal(await avisos(m), 1, `${m}: notices on the page`);
+      }
+      assert.equal((await rpc('chrome_screenshot', { tabId })).ok, true, m);
+      await mensagem({ type: 'ui:emergency_stop' });
+      await sleep(1000);
+      assert.equal(await avisos(m), 0, `${m}: a notice stayed after the stop`);
+      assert.equal((await rpc('chrome_click', { tabId, selector: '#ok' })).ok, true, m);
+      assert.equal(await avisos(m), 1, `${m}: the notice did not come back`);
+    }
   });
 
   await caso('B1 changing the model in the middle of an action does not drop the action', async () => {

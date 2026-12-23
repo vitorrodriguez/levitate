@@ -15,6 +15,14 @@ import type { ChatMessage, LegacyStep } from './conversation.js';
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
+export const THEME_COLORS = ['signal', 'bottle', 'plum'] as const;
+export type ThemeColor = (typeof THEME_COLORS)[number];
+export const isThemeColor = (value: unknown): value is ThemeColor => THEME_COLORS.includes(value as ThemeColor);
+
+export const TEXT_SIZES = ['compact', 'normal', 'large'] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
+export const isTextSize = (value: unknown): value is TextSize => TEXT_SIZES.includes(value as TextSize);
+
 export function isThemeChoice(value: unknown): value is ThemeChoice {
   return value === 'system' || value === 'light' || value === 'dark';
 }
@@ -29,6 +37,9 @@ export interface ExtensionSettings {
   groupColor: TabGroupColor;
   /** Panel theme. `system` follows the computer's. */
   theme: ThemeChoice;
+  /** Family of colors, in light and in dark. */
+  themeColor: ThemeColor;
+  textSize: TextSize;
   maxGroupTabs: number;
   blockedDomains: string[];
   useSandbox: boolean;
@@ -48,6 +59,8 @@ export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
   groupTitle: DEFAULT_GROUP_TITLE,
   groupColor: DEFAULT_GROUP_COLOR,
   theme: 'system',
+  themeColor: 'signal',
+  textSize: 'normal',
   maxGroupTabs: DEFAULT_MAX_GROUP_TABS,
   blockedDomains: [],
   useSandbox: true,
@@ -115,6 +128,8 @@ export async function loadExtensionSettings(): Promise<ExtensionSettings> {
     groupTitle: shouldMigrateBrand ? DEFAULT_GROUP_TITLE : rawTitle,
     groupColor: raw.groupColor || DEFAULT_EXTENSION_SETTINGS.groupColor,
     theme: isThemeChoice(raw.theme) ? raw.theme : DEFAULT_EXTENSION_SETTINGS.theme,
+    themeColor: isThemeColor(raw.themeColor) ? raw.themeColor : DEFAULT_EXTENSION_SETTINGS.themeColor,
+    textSize: isTextSize(raw.textSize) ? raw.textSize : DEFAULT_EXTENSION_SETTINGS.textSize,
     maxGroupTabs:
       typeof raw.maxGroupTabs === 'number' && Number.isFinite(raw.maxGroupTabs)
         ? Math.min(MAX_MAX_GROUP_TABS, Math.max(MIN_MAX_GROUP_TABS, Math.round(raw.maxGroupTabs)))

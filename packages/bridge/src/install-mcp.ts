@@ -1,7 +1,7 @@
 /** Registration of the MCP server in Claude Code (file) and in Antigravity (`agy mcp`). */
 import fs from 'node:fs';
 import path from 'node:path';
-import type { InstallContext } from './install-context.js';
+import { sameConfigDir, samePath, type InstallContext } from './install-context.js';
 import { isObject, readJsonFile, writeJsonFile, type JsonObject } from './install-files.js';
 
 export const MCP_NAME = 'agy-chrome-bridge';
@@ -9,11 +9,6 @@ export const LEGACY_NAME = 'levitate';
 
 export type Agent = 'claude' | 'agy';
 export type ServerEntry = JsonObject;
-
-const samePath = (a: string, b: string): boolean => {
-  const norm = (p: string) => path.resolve(p).replace(/\\/g, '/');
-  return process.platform === 'win32' ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b);
-};
 
 const entryCli = (entry: unknown): string | null => {
   if (!isObject(entry) || !Array.isArray(entry.args)) return null;
@@ -27,10 +22,12 @@ export function isLevitateEntry(entry: unknown): boolean {
   return cli !== null && /[\\/]packages[\\/]bridge[\\/]dist[\\/]src[\\/]cli\.js$/i.test(cli);
 }
 
-/** The entry runs exactly this installation's CLI. */
+const envOf = (entry: unknown): JsonObject => (isObject(entry) && isObject(entry.env) ? entry.env : {});
+
+/** The entry runs exactly this installation: its CLI, with its configuration folder. */
 export function pointsHere(ctx: InstallContext, entry: unknown): boolean {
   const cli = entryCli(entry);
-  return cli !== null && samePath(cli, ctx.cliPath);
+  return cli !== null && samePath(cli, ctx.cliPath) && sameConfigDir(ctx, envOf(entry).AGY_BRIDGE_CONFIG_DIR);
 }
 
 export function hasAgent(ctx: InstallContext, agent: Agent): boolean {
@@ -50,7 +47,8 @@ export function readServers(ctx: InstallContext, agent: Agent): Record<string, u
 }
 
 export function desiredEntry(ctx: InstallContext, agent: Agent, previous: unknown): ServerEntry {
-  const env: JsonObject = isObject(previous) && isObject(previous.env) ? { ...previous.env } : {};
+  // The configuration folder of another installation does not come along with what the person adjusted.
+  const { AGY_BRIDGE_CONFIG_DIR: _other, ...env }: JsonObject = envOf(previous);
   if (agent === 'claude') env.LEVITATE_CALLER = 'claude';
   if (ctx.configDirOverride) env.AGY_BRIDGE_CONFIG_DIR = ctx.configDirOverride;
   return {
@@ -70,9 +68,7 @@ export const hasSafeCommand = (entry: JsonObject): boolean =>
 
 /** Already runs this CLI: there is nothing to change, and what the person adjusted in the entry stays. */
 export function isCurrent(ctx: InstallContext, entry: unknown): boolean {
-  if (!pointsHere(ctx, entry) || !isObject(entry) || !hasSafeCommand(entry)) return false;
-  const env = isObject(entry.env) ? entry.env : {};
-  return !ctx.configDirOverride || env.AGY_BRIDGE_CONFIG_DIR === ctx.configDirOverride;
+  return pointsHere(ctx, entry) && isObject(entry) && hasSafeCommand(entry);
 }
 
 /** Writes (`entry`) or removes (`null`) a server. Returns whether it worked. */

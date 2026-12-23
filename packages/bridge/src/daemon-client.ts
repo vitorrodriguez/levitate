@@ -46,6 +46,7 @@ function send(
     body?: string;
     timeoutMs: number;
     mustReuseSocket?: boolean;
+    signal?: AbortSignal;
   }
 ): Promise<RawResponse> {
   return new Promise((resolve, reject) => {
@@ -57,6 +58,7 @@ function send(
         method: options.method,
         path: options.path,
         headers: options.headers,
+        signal: options.signal,
       },
       (res) => {
         const chunks: Buffer[] = [];
@@ -90,7 +92,12 @@ function parseObject(text: string): Record<string, unknown> {
 }
 
 /** Asks the daemon to prove it knows the token. Returns the nonce that the next request signs. */
-async function challengeDaemon(agent: http.Agent, target: Target, timeoutMs: number): Promise<string[]> {
+async function challengeDaemon(
+  agent: http.Agent,
+  target: Target,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<string[]> {
   const clientNonce = newNonce();
   let res: RawResponse;
   try {
@@ -99,8 +106,11 @@ async function challengeDaemon(agent: http.Agent, target: Target, timeoutMs: num
       path: '/auth/challenge',
       headers: { 'X-Levitate-Nonce': clientNonce },
       timeoutMs,
+      signal,
     });
   } catch {
+    // Given up is not "nobody answers", which would start the daemon and ask again.
+    signal?.throwIfAborted();
     throw new DaemonNotReadyError('offline');
   }
   const { serverNonce, proof } = parseObject(res.text);
@@ -143,10 +153,11 @@ export async function getDaemonState(target: Target, timeoutMs = 1_000): Promise
  */
 export async function requestDaemon(
   target: Target,
-  options: { method: 'GET' | 'POST'; path: string; body?: unknown; timeoutMs: number }
+  /** Aborting closes the connection, which is how the daemon learns that nobody waits for the answer. */
+  options: { method: 'GET' | 'POST'; path: string; body?: unknown; timeoutMs: number; signal?: AbortSignal }
 ): Promise<{ status: number; data: unknown }> {
   return withConnection(async (agent) => {
-    const nonces = await challengeDaemon(agent, target, Math.min(options.timeoutMs, 5_000));
+    const nonces = await challengeDaemon(agent, target, Math.min(options.timeoutMs, 5_000), options.signal);
     const body = options.body === undefined ? '' : JSON.stringify(options.body);
     const bodyHash = crypto.createHash('sha256').update(body).digest('hex');
     const proof = signProof(target.token, 'http:client', [
@@ -168,6 +179,7 @@ export async function requestDaemon(
       body: options.body === undefined ? undefined : body,
       timeoutMs: options.timeoutMs,
       mustReuseSocket: true,
+      signal: options.signal,
     });
     let data: unknown;
     try {

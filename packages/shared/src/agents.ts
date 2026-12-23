@@ -1,13 +1,24 @@
 /**
- * Outside agent: Antigravity, Claude Code or another program that uses the `chrome_*` tools through the MCP
- * server, without going through the panel conversation. The server says which sessions exist and which the
- * person stopped; the extension, what each one is doing.
+ * Outside agent: Antigravity, Claude Code, OpenCode, Codex or another program that uses the `chrome_*` tools
+ * through the MCP server, without going through the panel conversation. The server says which sessions exist
+ * and which the person stopped; the extension, what each one is doing.
  */
 import type { ToolResult } from './tools.js';
 
-export const AGENT_NAMES = ['antigravity', 'claude', 'other'] as const;
+/** What the panel calls each one. Product names: the same in both languages. */
+export const AGENT_LABELS = {
+  antigravity: 'Antigravity',
+  claude: 'Claude Code',
+  opencode: 'OpenCode',
+  codex: 'Codex',
+  vscode: 'VS Code',
+  gemini: 'Gemini CLI',
+  cline: 'Cline',
+  zed: 'Zed',
+} as const;
 /** `other`: it is unknown who it is, and the panel says so. */
-export type AgentName = (typeof AGENT_NAMES)[number];
+export type AgentName = keyof typeof AGENT_LABELS | 'other';
+export const AGENT_NAMES: readonly AgentName[] = [...(Object.keys(AGENT_LABELS) as AgentName[]), 'other'];
 
 /** Name each program gives itself when opening the MCP server, or `LEVITATE_CALLER`. */
 const KNOWN_NAMES: Record<string, AgentName> = {
@@ -15,6 +26,13 @@ const KNOWN_NAMES: Record<string, AgentName> = {
   antigravity: 'antigravity',
   'claude-code': 'claude',
   claude: 'claude',
+  opencode: 'opencode',
+  'codex-mcp-client': 'codex',
+  'visual studio code': 'vscode',
+  'gemini-cli-mcp-client': 'gemini',
+  cline: 'cline',
+  '@cline/core': 'cline',
+  zed: 'zed',
 };
 
 /**
@@ -49,6 +67,15 @@ export interface AgentSessionInfo extends AgentLabel {
 
 /** Name of the button that undoes Stop, in the panel's two languages. */
 export const LET_CONTINUE = { pt: 'Deixar continuar', en: 'Let it continue' } as const;
+
+/** The program cancelled the call, closed, or waited too long. It may still read this, or the log does. */
+export const CALL_CANCELLED: Readonly<ToolResult> = {
+  ok: false,
+  error: 'CANCELLED',
+  summary:
+    'CANCELLED: nobody was waiting for this call any more, so nothing else in it will start. What had already started was ' +
+    'not undone: read the page before repeating it.',
+};
 
 /** Answer to every call of a stopped session. It must be enough for the agent to stop and explain. */
 export const SESSION_STOPPED: Readonly<ToolResult> = {

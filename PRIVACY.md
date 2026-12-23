@@ -8,13 +8,14 @@ Levitate runs on your computer. The project has no server, account, usage analyt
 | :--- | :--- | :--- |
 | Google, through Antigravity (`agy`) | When you use the side panel, or Levitate inside Antigravity | Your messages, the number and site of the conversation's tab, and the results of the tools: page text and fields, addresses, titles, screenshots and the network responses the agent asks for. |
 | Anthropic, through Claude Code | When you use Levitate inside Claude Code | The results of the tools the agent calls, of the same kinds. |
+| The company behind the model you chose in OpenCode, Codex or another MCP program | When you use Levitate inside that program | The results of the tools the agent calls, of the same kinds. If the program goes through an intermediary, it receives them too. |
 | The search engine used by `agy` | If the panel agent searches the web | The text of the search. Levitate cannot block this tool (see [SECURITY.md](SECURITY.md#residual-risks)). |
 | Sites the agent opens | When it navigates, fills in or uploads | Whatever the agent types, clicks or attaches, as if it were you. |
 | GitHub | Only in the Windows package. To know whether there is a new version: at most once a day while the panel is open, and when you open "About". Also when you click to look for a version or to update | An ordinary download request, with nothing about you, your computer or the installed version. **GitHub sees your IP address**, as any site does. To turn the automatic check off: Settings, General, "Tell me when there is a new version". |
 | The npm registry | Only if you install from the source code | The download of the dependencies. The Windows package already includes them. |
 | `winget` | If you let the Windows installer add Node.js | The download of Node.js. |
 
-The terms and privacy policies of Google, Anthropic and each site apply, according to your account. The values of fields recognized as password, card security code, one-time code, card, session or token reach the agent as `***`. **Screenshots and the Brazilian ID numbers CPF and CNPJ are not masked.**
+The terms and privacy policies of Google, Anthropic, the company of any other model you use and each site apply, according to your account. The values of fields recognized as password, card security code, one-time code, card, session or token reach the agent as `***`. **Screenshots and the Brazilian ID numbers CPF and CNPJ are not masked.**
 
 ## What stays on your computer
 
@@ -30,11 +31,11 @@ The terms and privacy policies of Google, Anthropic and each site apply, accordi
 | `~/.agy-chrome-bridge/native-host/`, and the Chrome registration of your user | The program that hands the token to the extension. On Windows there is a key under `HKCU`. |
 | Installation folder, in `versions/` and `current.json` | Only in the Windows package: the version in use, the previous one and the result of the last change. |
 | Windows startup folder | `Levitate Daemon.vbs`, which starts the local program when you sign in. |
-| `~/.claude.json` and the MCP settings of Antigravity | The Levitate entry for each agent. |
+| `~/.claude.json` and the settings of Antigravity, OpenCode and Codex | The Levitate entry for each agent. `setup`, `doctor` and `uninstall` read these files on your computer, and `setup` and `uninstall` change that entry. Nothing in them is sent anywhere. |
 | Extension storage in Chrome | Settings, token and up to 30 panel conversations. During an update, for a few seconds, also the drafts and what was in session memory. They are deleted when the extension comes back. |
 | Wherever the agent is asked to save | Screenshots saved with `savePath`, and browser downloads. |
 
-`~` is your user folder. Antigravity and Claude Code keep their own history, outside Levitate.
+`~` is your user folder. Antigravity, Claude Code and the other programs keep their own history, outside Levitate.
 
 ## What Levitate reaches in the browser
 

@@ -2,7 +2,7 @@
 
 This is the technical document. For the same risks in plain words, read [Warnings and precautions](docs/WARNINGS.md). To report a problem, go to [Reporting a vulnerability](#reporting-a-vulnerability).
 
-It applies to **Levitate v0.8** (`agy-chrome-bridge`), which exposes **18 `chrome_*` tools**. No independent audit has been done.
+It applies to **Levitate v0.9** (`agy-chrome-bridge`), which exposes **18 `chrome_*` tools**. **There has been no independent security review.** The checks so far were made by the project itself, with AI. Help from people who work in security is welcome, through the [private report of GitHub](#reporting-a-vulnerability).
 
 Levitate lets an AI agent read and operate tabs of your real, signed-in Chrome. No setting makes that free of risk. This document says what the code enforces, against whom, and what is left over. Read [Residual risks](#residual-risks) before using it on accounts that matter.
 
@@ -79,7 +79,7 @@ The daemon starts `agy` with a settings file created for that conversation, `--d
 
 Why there is no "allow local files" option: measured on `agy` 1.6.1, a deny rule matches an exact file or folder and what is below it, and beats any allow rule, even `read_file(*)`, including through `..` and junctions. This holds for whole drives and for names with parentheses. Rules by name or wildcard (`*.env`, `**/name`) are silently ignored. It would be impossible to open the disk and still protect every `.env`.
 
-These limits apply to the side panel only. An agent that uses Levitate through MCP (Antigravity, Claude Code) runs with the file permissions you gave to that agent.
+These limits apply to the side panel only. An agent that uses Levitate through MCP (Antigravity, Claude Code, OpenCode, Codex or another) runs with the file permissions you gave to that agent.
 
 ### Open in Antigravity
 
@@ -153,7 +153,13 @@ Each item below is covered by a unit test (`packages/extension/test`, `packages/
 - Stop interrupts what is running: a batch stops at the current step, typing at the current character, uploads at the current file, and waits end. It is checked right before every click and key, in every mode, and a new call does not undo it for the old one.
 - Pending requests are denied and the 15-minute approval ends. The agent is told that the person stopped it and how much had already been done.
 - The stop button of the message box ends one conversation: its calls, its pending requests and its agent turn. Other conversations keep going. The Stop drawn on the page and "Stop everything", in the menu, end everything. A page can hide or imitate the notice drawn on it, but it cannot press its Stop, not even with a click of the agent. The Stop of the panel does not depend on the page.
-- **Stop on an outside agent** (Antigravity, Claude Code or any other MCP client) ends its current call and its pending request, removes its 15-minute approval, and refuses its next calls with `STOPPED`, both in the local program and in the extension. It has no time limit: it ends when the person chooses "Let it continue", or when the agent is opened again, which is a new session. It survives a restart of the extension or of the local program, but not of both at the same time. Only the authenticated extension can stop or release an agent. No tool and no HTTP route does it. "Stop everything" does not refuse later calls.
+- **Stop on an outside agent** (Antigravity, Claude Code, OpenCode, Codex or any other MCP client) ends its current call and its pending request, removes its 15-minute approval, and refuses its next calls with `STOPPED`, both in the local program and in the extension. It has no time limit: it ends when the person chooses "Let it continue", or when the agent is opened again, which is a new session. It survives a restart of the extension or of the local program, but not of both at the same time. Only the authenticated extension can stop or release an agent. No tool and no HTTP route does it. "Stop everything" does not refuse later calls.
+
+### When the program stops waiting
+
+- **A cancelled call starts nothing else.** The MCP server closes its connection when the program cancels, reaches its time limit or ends. The daemon then sends `rpc:cancel` to the extension, as it does at its own limit of 150 seconds. The extension removes the request from the screen and refuses the next steps, with the same check as Stop. A lost connection between the daemon and the extension has the same effect.
+- **The first decision counts.** A request already removed cannot be approved. A cancellation right after an approval stops the action only if it has not started.
+- It does not undo what was done. A program that stops waiting without cancelling or closing the connection cannot be noticed.
 
 ### What the panel shows about each action
 
@@ -161,7 +167,7 @@ Each item below is covered by a unit test (`packages/extension/test`, `packages/
 - The target name comes from the page, so it is treated as hostile: control and direction characters are removed, it is cut at 40 characters and shown as text. A text that the agent typed is replaced if it shows up in a name, in any conversation. The last 1,000 typed texts, up to 2,000 characters of each, are kept only in memory, in the extension and in the local program, which hands them back on each authenticated connection because Chrome restarts the extension often. If both restart, they are forgotten, and a page that repeats an old typed value in a button name can show it. If a longer text shows up in a name, everything after its beginning is hidden.
 - The conversation, the answer in progress and the list of tabs are kept in extension storage, which only the extension's own pages can read, not even the extension code that runs inside web pages. The answer in progress is in `chrome.storage.session`, which Chrome keeps in memory.
 - **Agents outside the panel:** the panel shows the steps, the site and the tab of each one, in this same format, without the text of its conversation. This exists only in memory: nothing goes to extension storage, to disk or to the export. It keeps at most 300 lines for each session and 20 sessions. The action log records these calls as well.
-- **The name of an outside agent is what it says it is.** Only exact names of a fixed list are shown (Antigravity, Claude Code). Anything else is "An outside agent", and what it wrote is not repeated. A program that already has the pairing token can lie and pass as one of the two.
+- **The name of an outside agent is what it says it is.** Only exact names of a fixed list are shown (Antigravity, Claude Code, OpenCode, Codex, VS Code, Gemini CLI, Cline, Zed). Anything else is "An outside agent", and what it wrote is not repeated. A program that already has the pairing token can lie and pass as one of them.
 - **An outside agent cannot pass as a conversation of the panel.** The local program gives the `agy` that it starts a key for that conversation (`LEVITATE_PANEL_KEY`). Without it a call is from outside, with an identifier that the local program calculates. It does not inherit the tab or the 15-minute approval of a conversation, and one agent is not told about the others.
 
 ### Code

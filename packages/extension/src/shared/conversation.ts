@@ -2,7 +2,14 @@
  * The conversation as the panel shows it and the service worker stores it. The service worker is the owner:
  * the panel receives the whole conversation on opening and, after that, only what changed.
  */
-import { describeToolCall, parseActionStep, type ActionStep, type StepState } from '@agy-chrome/shared';
+import {
+  countActions,
+  describeToolCall,
+  parseActionStep,
+  stepRows,
+  type ActionStep,
+  type StepState,
+} from '@agy-chrome/shared';
 
 /** Step saved up to version 0.7: the tool name and a hint, such as `chrome_navigate|site.com`. */
 export type LegacyStep = string | { label: string; state?: string };
@@ -87,6 +94,43 @@ export function currentStep(message: ChatMessage): ActionStep | undefined {
     message.steps.find((step) => step.state === 'waiting') ??
     [...message.steps].reverse().find((step) => step.state === 'active')
   );
+}
+
+/**
+ * The finished lines of a reply, for the trail behind the current one. `liveId` is a step already over but
+ * still shown as current: its last line stays out, or the same action would read as done and as happening.
+ */
+export function trailRows(steps: readonly ActionStep[], liveId?: string) {
+  return steps.flatMap((step) => {
+    const rows = stepRows(step).map((row, i) => ({ key: `${step.id}:${i}`, row }));
+    if (step.id === liveId) rows.pop();
+    return rows.filter(({ row }) => row.state !== 'active' && row.state !== 'waiting');
+  });
+}
+
+/** The reply ended because the person said no, and nothing else was done. */
+export function endedRefused(message: ChatMessage): boolean {
+  return (
+    !message.stopped &&
+    countActions(message.steps) === 0 &&
+    message.steps.some((step) => stepRows(step).some((row) => row.state === 'denied'))
+  );
+}
+
+/** Up to this many, a batch shows line by line in the action log. */
+const BATCH_IN_SIGHT = 3;
+
+/**
+ * The lines of a log entry: `inSight` always shows and `folded` waits behind the count. What did not go
+ * well, or is still going on, never folds. `total` is zero for a batch short enough to show whole.
+ */
+export function foldBatch<T extends { state: StepState }>(rows: readonly T[]): { inSight: T[]; folded: T[]; total: number } {
+  if (rows.length <= BATCH_IN_SIGHT) return { inSight: [...rows], folded: [], total: 0 };
+  return {
+    inSight: rows.filter((row) => row.state !== 'done'),
+    folded: rows.filter((row) => row.state === 'done'),
+    total: rows.length,
+  };
 }
 
 /** Ends what was still running when the turn finished. */

@@ -1,11 +1,11 @@
 import type { SafetyMode } from '@agy-chrome/shared';
 import { texts } from '../shared/texts.js';
-import type { ThemeChoice } from '../shared/storage.js';
+import type { TextSize, ThemeChoice, ThemeColor } from '../shared/storage.js';
 import type { BackgroundToUiBroadcast, ChatSummary, ExtensionStateSnapshot } from '../shared/ui-messages.js';
 import { renderAbout } from './about.js';
 import { renderActivities } from './activity.js';
 import './agents.css';
-import { createAgents } from './agents.js';
+import { createAgents, isWorking } from './agents.js';
 import { createApproval } from './approval.js';
 import { ChatSession, watchServiceWorker } from './chat.js';
 import './conversation.css';
@@ -21,7 +21,7 @@ import { createUpdate } from './update.js';
 
 declare global {
   /** Defined by public/theme-boot.js, which runs before the CSS. */
-  var levitateApplyTheme: (choice: ThemeChoice) => void;
+  var levitateApplyTheme: (choice: ThemeChoice, color?: ThemeColor, size?: TextSize) => void;
 }
 
 /** Before any waiting: no button shows without a name. */
@@ -107,6 +107,9 @@ function syncChatStatus(): void {
   const { id } = chat.conversation;
   tabStrip.render(latestState?.groupStatus.tabs ?? [], latestState?.chatTabs[id], chat.running);
   const others = (latestState?.runningChats ?? []).filter((running) => running !== id).length;
+  // The symbol lifts off for any work in this browser, whoever asked for it.
+  const busy = chat.running || others > 0 || (latestState?.agents ?? []).some(isWorking);
+  document.documentElement.classList.toggle('working', busy);
   const label = others > 0 ? `${texts.history.title}. ${texts.history.othersRunning(others)}` : texts.history.title;
   historyBtn.classList.toggle('others-working', others > 0);
   historyBtn.title = label;
@@ -197,12 +200,12 @@ function applyState(state: ExtensionStateSnapshot): void {
   connDot.setAttribute('aria-label', connDot.title);
 
   const tabCount = state.groupStatus.tabs.length;
-  groupPill.textContent = texts.panel.group(state.groupStatus.groupTitle, tabCount);
+  groupPill.textContent = texts.panel.state(state.connectionState === 'connected', tabCount);
   const activeTab =
     state.groupStatus.tabs.find((t) => t.tabId === state.groupStatus.activeTabId) ||
     state.groupStatus.tabs[0];
   groupChip.title = activeTab ? `${activeTab.title} (${activeTab.url || 'about:blank'})` : texts.panel.addTab;
-  groupChip.setAttribute('aria-label', `${groupPill.textContent}. ${texts.panel.addTab}`);
+  groupChip.setAttribute('aria-label', `${state.groupStatus.groupTitle}. ${groupPill.textContent}. ${texts.panel.addTab}`);
   syncChatStatus();
   agents.update(state.agents, state.connectionState === 'connected', state.groupStatus.tabs);
 

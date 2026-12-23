@@ -1,5 +1,6 @@
 /** "What the agent did": one sentence per action; the technical name goes in "Technical details". */
 import { stepRows, type ActivityEntry, type StepState } from '@agy-chrome/shared';
+import { foldBatch } from '../shared/conversation.js';
 import { texts } from '../shared/texts.js';
 import { el } from './dom.js';
 
@@ -11,13 +12,25 @@ const STATES: Record<ActivityEntry['status'], StepState> = {
   pending_approval: 'waiting',
 };
 
-function sentences(entry: ActivityEntry): string[] {
+const lines = (rows: ReadonlyArray<Parameters<typeof texts.step.row>[0]>): HTMLElement[] =>
+  rows.map((row) => el('p', '', texts.step.row(row)));
+
+/** What was done: one line per action; a long batch says how many and keeps the ones that went well folded. */
+function sentences(entry: ActivityEntry, open: ReadonlySet<string | undefined>): HTMLElement[] {
   const state = STATES[entry.status];
   const step = entry.step;
-  if (!step) return [texts.step.row({ kind: 'other', state })];
-  if (!step.parts) return [texts.step.row({ ...step, state })];
+  if (!step) return lines([{ kind: 'other', state }]);
+  if (!step.parts) return lines([{ ...step, state }]);
   // In a batch, each part ended in its own way.
-  return stepRows(step).map((row) => texts.step.row(row));
+  const { inSight, folded, total } = foldBatch(stepRows(step));
+  if (total === 0) return lines(inSight);
+  const count = texts.activity.batch(total, step.host);
+  if (folded.length === 0) return [el('p', '', count), ...lines(inSight)];
+  const batch = el('details', 'activity-details activity-batch');
+  batch.dataset.id = `${entry.id}:batch`;
+  batch.open = open.has(batch.dataset.id);
+  batch.append(el('summary', '', count), ...lines(folded));
+  return [batch, ...lines(inSight)];
 }
 
 /** Whatever has its details open stays open when the list is rebuilt. */
@@ -36,7 +49,7 @@ export function renderActivities(list: HTMLElement, entries: readonly ActivityEn
       const card = el('div', 'activity-item');
       const top = el('div', 'activity-top');
       const what = el('div', 'activity-what');
-      what.append(...sentences(entry).map((line) => el('p', '', line)));
+      what.append(...sentences(entry, open));
       top.append(what, el('span', `pill-status ${entry.status}`, t.status[entry.status]));
 
       const time = new Date(entry.timestamp).toLocaleTimeString(texts.htmlLang);

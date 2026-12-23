@@ -8,6 +8,8 @@ interface PendingApprovalEntry {
   request: PendingApproval;
   /** Conversation that made the request; comes from the request itself, never from the panel message. */
   scope?: string;
+  /** Call that made the request. */
+  call?: object;
   resolve: (outcome: 'approved' | 'denied' | 'timeout') => void;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -58,6 +60,7 @@ export class SafetyGate {
     tabTitle?: string;
     context?: SensitivityContext;
     scope?: string;
+    call?: object;
     /** Outside agent making the request. */
     agent?: AgentLabel;
     timeoutMs?: number;
@@ -114,7 +117,7 @@ export class SafetyGate {
         resolve('timeout');
       }, timeoutMs);
 
-      this.pending.set(requestId, { request, scope, resolve, timer });
+      this.pending.set(requestId, { request, scope, call: params.call, resolve, timer });
       this.syncBadge();
       this.onChange();
     });
@@ -159,6 +162,11 @@ export class SafetyGate {
   /** The person stopped a conversation: what it had requested cannot be approved afterwards. */
   denyConversation(sessionId: string): void {
     this.denyPending((entry) => entry.scope?.endsWith(`|${sessionId}`) === true);
+  }
+
+  /** The call has already answered: its request leaves the screen and can no longer be approved. */
+  withdraw(call: object): void {
+    this.denyPending((entry) => entry.call === call);
   }
 
   /** The person stopped an outside agent: if they let it come back, it asks again. */

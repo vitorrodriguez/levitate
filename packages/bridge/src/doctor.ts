@@ -2,13 +2,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { BRIDGE_VERSION } from '@agy-chrome/shared';
-import { autostartFile, autostartPointsHere, hasScheduledTask, manualAutostartHint, readAutostart } from './autostart.js';
+import { autostartFile, autostartPointsHere, manualAutostartHint, readAutostart, scheduledTaskState } from './autostart.js';
 import { listKeptConfigs, parseExtensionIds } from './config.js';
 import { requestDaemon } from './daemon-client.js';
+import { CLI_AGENTS, checkCliAgent } from './install-cli-agents.js';
 import type { InstallContext } from './install-context.js';
 import { probePort } from './install-daemon.js';
 import { isObject, readJsonFile, type JsonObject } from './install-files.js';
 import { LEGACY_NAME, MCP_NAME, hasAgent, hasSafeCommand, isLevitateEntry, pointsHere, readServers } from './install-mcp.js';
+import { readReceipt } from './install-receipt.js';
 import { nativeHostState } from './native-host-install.js';
 import { resolveExtensionId } from './pairing.js';
 import { configPath, targetOf } from './setup.js';
@@ -52,7 +54,7 @@ export async function runDoctor(ctx: InstallContext): Promise<DoctorReport> {
   const host = await nativeHostState(ctx, ids);
   if (host === 'ok') add('native-host', 'ok', 'Automatic pairing registered in Chrome');
   else {
-    const why = { missing: 'is not registered', stale: 'incompleto ou desatualizado', other: 'points to another installation' }[host];
+    const why = { missing: 'is not registered', stale: 'is incomplete or out of date', other: 'points to another installation' }[host];
     add('native-host', 'warn', `Automatic pairing ${why}`, `${setup} Without it, paste the token in the panel, in Settings, Advanced.`);
   }
 
@@ -82,8 +84,10 @@ export async function runDoctor(ctx: InstallContext): Promise<DoctorReport> {
   }
 
   const autostart = readAutostart(ctx);
-  if (autostart && autostartPointsHere(ctx, autostart)) add('autostart', 'ok', 'Starts with the system');
-  else if (await hasScheduledTask(ctx)) add('autostart', 'ok', 'Starts with the system, by a scheduled task');
+  const task = await scheduledTaskState(ctx);
+  if (task === 'other' && !ctx.configDirOverride) add('autostart', 'warn', 'A scheduled task starts another installation of Levitate with the system', setup);
+  else if (autostart && autostartPointsHere(ctx, autostart)) add('autostart', 'ok', 'Starts with the system');
+  else if (task === 'here') add('autostart', 'ok', 'Starts with the system, by a scheduled task');
   else if (!autostartFile(ctx)) add('autostart', 'warn', 'Starting with the system was not checked on this platform', manualAutostartHint(ctx));
   else add('autostart', 'warn', autostart ? 'Starting with the system points to another installation' : 'Does not start with the system', setup);
 
@@ -110,8 +114,14 @@ export async function runDoctor(ctx: InstallContext): Promise<DoctorReport> {
       add(id, exists ? 'warn' : 'error', `${agent}: MCP points to ${exists ? 'another installation' : 'a file that does not exist'}`, setup);
     } else if (!hasSafeCommand(entry)) {
       add(id, 'warn', `${agent}: the MCP calls Node without the full path, or by a path that no longer exists`, setup);
-    } else add(id, 'ok', `${agent}: MCP "${MCP_NAME}" registrado`);
+    } else add(id, 'ok', `${agent}: MCP "${MCP_NAME}" registered`);
     if (isLevitateEntry(servers[LEGACY_NAME])) add(`${id}-old`, 'warn', `${agent}: old registration "${LEGACY_NAME}"`, setup);
+  }
+
+  const receipt = readReceipt(ctx);
+  for (const agent of CLI_AGENTS) {
+    const check = await checkCliAgent(ctx, agent, receipt);
+    if (check) checks.push(check);
   }
 
   return { ok: !checks.some((c) => c.level === 'error'), checks };

@@ -1,0 +1,11 @@
+{
+  "name": "Vítor Rodrigues",
+  "files": [
+    "LICENSE",
+    "README.md",
+    "README.pt-BR.md",
+    "docs/WHY.md",
+    "docs/WHY.pt-BR.md",
+    "scripts/release/leak-gate-author.json"
+  ]
+}

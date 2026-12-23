@@ -95,7 +95,10 @@ export function createApproval(banner: HTMLElement, onNewRequest: () => boolean)
       body.append(el('p', 'approval-reason', t.wants(view.site)), list);
       if (view.hidden > 0) body.append(el('p', 'approval-reason', t.hidden(view.hidden)));
     }
-    body.append(el('p', 'approval-reason', t.why[view?.why ?? 'other']));
+    const why = view?.why ?? 'other';
+    // Routine reasons stay as small text; the others are a warning and look like one.
+    const routine = why === 'ask_all' || why === 'other';
+    body.append(el('p', `approval-reason approval-why${routine ? '' : ' risk'}`, t.why[why]));
     if (body.querySelector('.page-text')) body.append(el('p', 'approval-reason', t.fromPage));
     body.append(el('p', 'approval-reason', t.timeout), waiting);
 

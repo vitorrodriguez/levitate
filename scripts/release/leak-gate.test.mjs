@@ -8,6 +8,7 @@ import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
+import { verify } from './leak-gate.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./leak-gate.mjs', import.meta.url));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'levitate-teste-trava-'));
@@ -87,6 +88,14 @@ function gif({ extra = '', pixels = Buffer.from('024401', 'hex') } = {}) {
     Buffer.from('003b', 'hex'),
   ]);
 }
+/** Header of a font and `body` bytes; `meta` declares the block where a font carries free text. */
+const woff2 = ({ body = 4, meta = 0, extra = '' } = {}) => {
+  const out = Buffer.concat([Buffer.alloc(48), Buffer.alloc(body, 1)]);
+  out.write('wOF2');
+  out.writeUInt32BE(out.length, 8);
+  out.writeUInt32BE(meta, 28);
+  return Buffer.concat([out, Buffer.from(extra)]);
+};
 const gifComment = (text) => `21fe${Buffer.from([text.length]).toString('hex')}${Buffer.from(text).toString('hex')}00`;
 
 /** Minimal zip, with "\" in names as Compress-Archive writes. */
@@ -188,7 +197,37 @@ describe('leak gate: clean case', () => {
   });
 });
 
+describe('leak gate: the name of the author', () => {
+  const authorFile = path.join(root, 'author.json');
+  fs.writeFileSync(authorFile, JSON.stringify({ name: 'Zulmira Quintanilha', files: ['LICENSE'] }));
+  const found = (files) => verify({ folders: [folderWith(files)], termsFile, authorFile }).findings.map((f) => f.where);
+
+  it('passes in the file the author signs, and only there', () => {
+    assert.deepEqual(found({ LICENSE: 'Copyright Zulmira Quintanilha and others\n' }), []);
+    assert.deepEqual(found({ LICENSE: 'ok\n', 'a.md': 'by Zulmira Quintanilha\n' }), ['a.md:1']);
+  });
+
+  it('written another way, or beside another term, still counts', () => {
+    assert.deepEqual(found({ LICENSE: 'ok\nzulmira.quintanilha\n' }), ['LICENSE:2']);
+    assert.deepEqual(found({ LICENSE: 'Zulmira Quintanilha, Quasar Biscoitos\n' }), ['LICENSE:1']);
+  });
+});
+
 describe('leak gate: images', () => {
+  it('the two fonts of the panel pass, and neither one byte off nor any other font does', () => {
+    const dir = fileURLToPath(new URL('../../packages/extension/public/fonts', import.meta.url));
+    const fonts = fs.readdirSync(dir).filter((name) => name.endsWith('.woff2'));
+    assert.equal(fonts.length, 2);
+    for (const name of fonts) {
+      const font = fs.readFileSync(path.join(dir, name));
+      const clean = check(folderWith({ [name]: font }));
+      assert.equal(clean.code, 0, clean.out);
+      font[font.length - 9] ^= 1;
+      assertCaught(check(folderWith({ [name]: font })), /not one of the known ones/, 'zzzz');
+    }
+    assertCaught(check(folderWith({ 'schibsted-grotesk-latin.woff2': woff2() })), /not one of the known ones/, 'zzzz');
+  });
+
   it('a clean GIF passes, and what looks like a term inside the pixels does not count', () => {
     const res = check(folderWith({ 'a.gif': gif(), 'b.gif': gif({ pixels: Buffer.from(' uxu ') }) }));
     assert.equal(res.code, 0, res.out);
@@ -256,6 +295,10 @@ const CASES = [
   ['term in a GIF comment', 'i.gif', gif({ extra: gifComment(NAME) }), /personal term/, 'quintanilha'],
   ['data after the GIF', 'i.gif', Buffer.concat([gif(), Buffer.from(NAME)]), /data after the end/, 'quintanilha'],
   ['EXIF JPEG', 'f.jpg', Buffer.from('ffd8ffe100064578696600ffd9'.replace('00ffd9', 'ffd9'), 'hex'), /metadado de imagem/, 'Exif'],
+  ['font metadata', 'f.woff2', woff2({ meta: 48 }), /font metadata/, 'zzzz'],
+  ['data after the font', 'f.woff2', woff2({ extra: NAME }), /data after the end of the font/, 'quintanilha'],
+  ['binary with the name of a font', 'f.woff2', Buffer.from([1, 0, 2]), /does not match its extension/, 'zzzz'],
+  ['font with another name', 'f.bin', woff2(), /unknown binary/, 'zzzz'],
   ['unknown binary', 'a.bin', Buffer.from([1, 0, 2]), /unknown binary/, 'zzzz'],
   ['e-mail', 'a.md', j('fale com zeferino', '@', 'provedor.com.br'), /e-mail/, 'zeferino'],
   ['CPF', 'a.md', j('123.456', '.789-09'), /CPF/, '789-09'],

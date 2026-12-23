@@ -15,6 +15,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TRANSLATIONS = [
   ['README.md', 'README.pt-BR.md'],
   ['docs/WARNINGS.md', 'docs/WARNINGS.pt-BR.md'],
+  ['docs/AGENTS_AND_MODELS.md', 'docs/AGENTS_AND_MODELS.pt-BR.md'],
 ];
 /** Pages of the repository that are not files: GitHub resolves `../../releases` from the README. */
 const GITHUB_PAGE = /^\.\.\/\.\.\/(?:releases|issues|pulls|discussions|security)(?:\/|$)/;

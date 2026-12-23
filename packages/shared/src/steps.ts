@@ -50,6 +50,8 @@ export interface ActionStep extends StepPart {
   index?: number;
   /** Without `parts`: a batch saved by an old version, of which only the size is known. */
   total?: number;
+  /** How long it took. Absent in a step saved by an old version. */
+  ms?: number;
   parts?: StepPart[];
 }
 
@@ -206,6 +208,9 @@ const DOM_ACTIONS: Record<string, StepKind> = {
   wait: 'wait',
 };
 
+export const domActionKind = (action: string): StepKind =>
+  Object.hasOwn(DOM_ACTIONS, action) ? DOM_ACTIONS[action]! : 'other';
+
 const TOOLS: Record<string, StepKind> = {
   chrome_open_tab: 'open',
   chrome_navigate: 'open',
@@ -251,7 +256,7 @@ export function describeToolCall(
     >;
     const parts = actions.map((action): StepPart => {
       const name = String(action?.action);
-      let partKind = Object.hasOwn(DOM_ACTIONS, name) ? DOM_ACTIONS[name]! : 'other';
+      let partKind = domActionKind(name);
       if (partKind === 'check' && action?.checked === false) partKind = 'uncheck';
       if (partKind === 'wait') return { kind: action?.download === true ? 'download' : 'wait' };
       return named(partKind, partKind === 'key' ? keyTarget(action?.key) : typed.clean(action?.textMatch));
@@ -307,11 +312,13 @@ export function parseActionStep(raw: unknown): ActionStep | null {
   const parts = Array.isArray(raw.parts) ? raw.parts.slice(0, MAX_PARTS).flatMap(readPart) : [];
   const index = Number(raw.index);
   const total = Number(raw.total);
+  const ms = typeof raw.ms === 'number' && raw.ms >= 0 && raw.ms < 86_400_000 ? Math.round(raw.ms) : undefined;
   return {
     id: typeof raw.id === 'string' ? raw.id.slice(0, 80) : '',
     ...named(raw.kind, cleanStepTarget(raw.target)),
     state: raw.state,
     ...(host ? { host } : {}),
+    ...(ms === undefined ? {} : { ms }),
     ...(parts.length > 1
       ? {
           parts,

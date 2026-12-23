@@ -351,8 +351,14 @@ describe('update: what the package may contain', () => {
 
   it('accepts the right package', () => assert.equal(comApp(() => {})().files.length, programa(V).size));
 
+  it('accepts the font of the panel and its license', () => {
+    const fonts = ['extension/fonts/schibsted-grotesk-latin.woff2', 'extension/fonts/OFL.txt'];
+    const pack = comApp((app) => fonts.forEach((name) => app.set(name, Buffer.from('x'))))();
+    assert.ok(fonts.every((name) => pack.files.some((file) => file.path === name)));
+  });
+
   it('refuses a file outside the expected list', () => {
-    for (const name of ['extra.js', 'extension/x.exe', 'node_modules/ws/build/addon.node', 'packages/bridge/run.cmd', 'node_modules/ws/x.dll', 'extension/x.svg']) {
+    for (const name of ['extra.js', 'extension/x.exe', 'node_modules/ws/build/addon.node', 'packages/bridge/run.cmd', 'node_modules/ws/x.dll', 'extension/x.svg', 'extension/x.woff2', 'extension/fonts/x.txt', 'extension/fonts/a/x.woff2', 'node_modules/ws/x.woff2']) {
       assert.throws(comApp((app) => app.set(name, Buffer.from('x'))), recusa('damaged', /not in the list/), name);
     }
     const raiz = `Levitate-${V}-test`;

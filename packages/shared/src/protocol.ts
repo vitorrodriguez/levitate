@@ -3,11 +3,11 @@ import type { ActionStep } from './steps.js';
 import type { BrowserToolName, ToolResult } from './tools.js';
 
 export const PROTOCOL_VERSION = '2.0.0';
-export const BRIDGE_VERSION = '0.8.0';
+export const BRIDGE_VERSION = '0.9.0';
 export const DEFAULT_BRIDGE_HOST = '127.0.0.1';
 export const DEFAULT_BRIDGE_PORT = 27841;
 export const DEFAULT_GROUP_TITLE = 'Levitate';
-export const DEFAULT_GROUP_COLOR = 'blue';
+export const DEFAULT_GROUP_COLOR = 'yellow';
 export const DEFAULT_MAX_GROUP_TABS = 5;
 export const MIN_MAX_GROUP_TABS = 1;
 export const MAX_MAX_GROUP_TABS = 15;
@@ -370,6 +370,11 @@ export type DaemonToExtMessage =
       /** Separates tabs, reads and grants. From an outside agent, it is the `id` of `agents:list`. */
       sessionId?: string;
     }
+  /**
+   * Whoever asked is no longer waiting: no other step starts, and what was done stays done. Sent only after
+   * the `rpc:request` with this id; an extension before 0.9 ignores it.
+   */
+  | { type: 'rpc:cancel'; requestId: string }
   | {
       type: 'models:result';
       requestId: string;

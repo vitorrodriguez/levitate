@@ -13,6 +13,7 @@ import { findInstallRoot, launcherOf } from './install-versions.js';
 export interface RunResult {
   code: number;
   stdout: string;
+  stderr?: string;
 }
 
 /** Default value of keys in HKCU. The name comes with the prefix: `HKCU\\Software\\...`. */
@@ -39,6 +40,9 @@ export interface InstallContext {
   claudeJsonPath: string;
   agyConfigPath: string;
   startupDir: string;
+  /** OpenCode's global folders, the one `mcp add` writes to last; Codex's folder. */
+  opencodeDirs: string[];
+  codexHome: string;
   cliPath: string;
   nodePath: string;
   nodeVersion: string;
@@ -48,9 +52,20 @@ export interface InstallContext {
   nativeHost: NativeHostPlace;
   registry: RegistryAccess;
   findProgram(name: string): string | null;
-  run(file: string, args: string[]): Promise<RunResult>;
+  run(file: string, args: string[], cwd?: string): Promise<RunResult>;
   spawnDaemon(): void;
 }
+
+export const samePath = (a: string, b: string): boolean => {
+  const norm = (p: string) => path.resolve(p).replace(/\\/g, '/');
+  return process.platform === 'win32' ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b);
+};
+
+export const defaultConfigDir = (homeDir: string): string => path.join(homeDir, '.agy-chrome-bridge');
+
+/** `dir` is what a registration carries; without it, whatever it starts uses the default folder. */
+export const sameConfigDir = (ctx: Pick<InstallContext, 'homeDir' | 'configDir'>, dir: unknown): boolean =>
+  samePath(typeof dir === 'string' && dir.trim() ? dir.trim() : defaultConfigDir(ctx.homeDir), ctx.configDir);
 
 export interface InstallOptions {
   dryRun?: boolean;
@@ -59,6 +74,8 @@ export interface InstallOptions {
   restartDaemon?: boolean;
   noClaude?: boolean;
   noAgy?: boolean;
+  noOpencode?: boolean;
+  noCodex?: boolean;
   noAutostart?: boolean;
   noDaemon?: boolean;
   noNativeHost?: boolean;
@@ -80,6 +97,8 @@ const FLAGS: Record<string, keyof InstallOptions> = {
   '--restart-daemon': 'restartDaemon',
   '--no-claude': 'noClaude',
   '--no-agy': 'noAgy',
+  '--no-opencode': 'noOpencode',
+  '--no-codex': 'noCodex',
   '--no-autostart': 'noAutostart',
   '--no-daemon': 'noDaemon',
   '--no-native-host': 'noNativeHost',
@@ -184,23 +203,26 @@ export function windowsTool(name: keyof typeof WINDOWS_TOOLS, env: NodeJS.Proces
 export const personEnv = (): NodeJS.ProcessEnv =>
   Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^NoDefaultCurrentDirectoryInExePath$/i.test(name)));
 
-function runProgram(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<RunResult> {
+function runProgram(file: string, args: string[], env: NodeJS.ProcessEnv, cwd?: string): Promise<RunResult> {
   // Node does not run .cmd without the interpreter; the quotes protect spaces and accented characters.
   const batch = /\.(cmd|bat)$/i.test(file);
   const command = batch ? windowsTool('cmd', env) : file;
   const finalArgs = batch
-    ? ['/d', '/s', '/c', `"${[file, ...args].map((a) => `"${a}"`).join(' ')}"`]
+    ? // A slash at the end would escape the closing quote and join this value to the next one.
+      ['/d', '/s', '/c', `"${[file, ...args].map((a) => `"${a.replace(/\\+$/, '$&$&')}"`).join(' ')}"`]
     : args;
   return new Promise((resolve) => {
-    execFile(
+    const child = execFile(
       command,
       finalArgs,
-      { env, timeout: 30_000, windowsHide: true, windowsVerbatimArguments: batch },
-      (err, stdout) => {
+      { env, cwd, timeout: 30_000, windowsHide: true, windowsVerbatimArguments: batch },
+      (err, stdout, stderr) => {
         const code = err ? (typeof err.code === 'number' ? err.code : 1) : 0;
-        resolve({ code, stdout: String(stdout) });
+        resolve({ code, stdout: String(stdout), stderr: String(stderr) });
       }
     );
+    // Only for OpenCode and Codex, which get a folder: without input, one that stops to ask ends at once.
+    if (cwd) child.stdin?.end();
   });
 }
 
@@ -249,7 +271,7 @@ export function createRealContext(
   const platform = process.platform;
   const homeDir = os.homedir();
   const override = env.AGY_BRIDGE_CONFIG_DIR?.trim() ? path.resolve(env.AGY_BRIDGE_CONFIG_DIR.trim()) : undefined;
-  const configDir = override ?? path.join(homeDir, '.agy-chrome-bridge');
+  const configDir = override ?? defaultConfigDir(homeDir);
   // The fixed path, even when this code runs from a version downloaded later.
   const cliPath = launcherOf(findInstallRoot(import.meta.url));
   const findProgram = (name: string) => {
@@ -257,7 +279,7 @@ export function createRealContext(
     const tool = windowsTool(name as keyof typeof WINDOWS_TOOLS, env);
     return fs.existsSync(tool) ? tool : null;
   };
-  const run = (file: string, args: string[]) => runProgram(file, args, env);
+  const run = (file: string, args: string[], cwd?: string) => runProgram(file, args, env, cwd);
   const appData = env.APPDATA || path.join(homeDir, 'AppData', 'Roaming');
   return {
     platform,
@@ -266,6 +288,11 @@ export function createRealContext(
     configDirOverride: override,
     claudeJsonPath: path.join(env.CLAUDE_CONFIG_DIR?.trim() || homeDir, '.claude.json'),
     agyConfigPath: path.join(homeDir, '.gemini', 'config', 'mcp_config.json'),
+    opencodeDirs: [
+      path.join(env.XDG_CONFIG_HOME?.trim() || path.join(homeDir, '.config'), 'opencode'),
+      ...(env.OPENCODE_CONFIG_DIR?.trim() ? [path.resolve(env.OPENCODE_CONFIG_DIR.trim())] : []),
+    ],
+    codexHome: env.CODEX_HOME?.trim() || path.join(homeDir, '.codex'),
     startupDir:
       opts.startupDir ?? path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'),
     cliPath,

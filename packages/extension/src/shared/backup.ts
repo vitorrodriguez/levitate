@@ -15,7 +15,9 @@ import { readSteps } from './conversation.js';
 import { texts } from './texts.js';
 import {
   loadChatSessions,
+  isTextSize,
   isThemeChoice,
+  isThemeColor,
   loadExtensionSettings,
   mergeChatSessions,
   saveExtensionSettings,
@@ -47,13 +49,13 @@ const text = (v: unknown, max: number): string | undefined => (typeof v === 'str
 
 export async function exportBackup(): Promise<string> {
   const settings = await loadExtensionSettings();
-  const { safetyMode, groupTitle, groupColor, theme, maxGroupTabs, blockedDomains, useSandbox, selectedModel, followActiveTab, checkUpdates } = settings;
+  const { safetyMode, groupTitle, groupColor, theme, themeColor, textSize, maxGroupTabs, blockedDomains, useSandbox, selectedModel, followActiveTab, checkUpdates } = settings;
   const json = JSON.stringify(
     {
       format: FORMAT,
       formatVersion: FORMAT_VERSION,
       exportedAt: new Date().toISOString(),
-      settings: { safetyMode, groupTitle, groupColor, theme, maxGroupTabs, blockedDomains, useSandbox, selectedModel, followActiveTab, checkUpdates },
+      settings: { safetyMode, groupTitle, groupColor, theme, themeColor, textSize, maxGroupTabs, blockedDomains, useSandbox, selectedModel, followActiveTab, checkUpdates },
       // The tab number only holds for the Chrome in which it was open.
       sessions: (await loadChatSessions()).map(({ tabId: _tabId, ...session }) => session),
     },
@@ -76,6 +78,8 @@ function readSettings(raw: Json, current: ExtensionSettings): { patch: Partial<E
   if (typeof raw.groupTitle === 'string' && raw.groupTitle.trim() !== current.groupTitle) skipped.push('groupTitle');
   if (COLORS.includes(raw.groupColor as TabGroupColor)) patch.groupColor = raw.groupColor as TabGroupColor;
   if (isThemeChoice(raw.theme)) patch.theme = raw.theme;
+  if (isThemeColor(raw.themeColor)) patch.themeColor = raw.themeColor;
+  if (isTextSize(raw.textSize)) patch.textSize = raw.textSize;
   if (typeof raw.maxGroupTabs === 'number' && raw.maxGroupTabs >= MIN_MAX_GROUP_TABS && raw.maxGroupTabs <= MAX_MAX_GROUP_TABS) {
     patch.maxGroupTabs = Math.round(raw.maxGroupTabs);
   }

@@ -6,6 +6,7 @@
     <title>Levitate</title>
     <!-- Before the CSS: picks the theme before the first paint. -->
     <script src="/theme-boot.js"></script>
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/schibsted-grotesk-latin.woff2" />
     <link rel="stylesheet" href="./src/sidepanel/styles.css" />
     <link rel="stylesheet" href="./src/sidepanel/model-picker.css" />
     <link rel="stylesheet" href="./src/sidepanel/screens.css" />
@@ -15,10 +16,9 @@
       <!-- Minimal Top Header -->
       <header class="topbar">
         <div class="topbar-left">
-          <svg class="brand-mark" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.9" opacity="0.88" />
-            <circle cx="12" cy="12" r="2.3" class="mark-core" />
-            <circle cx="17.6" cy="6.4" r="2.1" class="mark-orbit" />
+          <svg class="brand-mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <rect x="7" y="3.5" width="10" height="10" rx="2.5" class="mark-square" />
+            <path d="M4.5 20.5h15" class="mark-line" />
           </svg>
           <span class="brand">Levitate</span>
           <span id="conn-dot" class="status-dot disconnected" role="img"></span>
@@ -90,10 +90,9 @@
 
         <div id="chat-messages" class="chat-messages">
           <div id="empty-hero" class="empty-hero">
-            <svg class="hero-emblem" viewBox="0 0 48 48" width="42" height="42" aria-hidden="true">
-              <circle cx="24" cy="24" r="15" fill="none" stroke="currentColor" stroke-width="2.2" />
-              <circle cx="24" cy="24" r="3.6" class="mark-soft" />
-              <circle cx="34.6" cy="13.4" r="3.4" class="mark-orbit" />
+            <svg class="hero-emblem" viewBox="0 0 24 24" width="38" height="38" aria-hidden="true">
+              <rect x="7" y="3.5" width="10" height="10" rx="2.5" class="mark-square" />
+              <path d="M4.5 20.5h15" class="mark-line" />
             </svg>
             <p class="hero-caption" data-t="panel.heroCaption"></p>
             <div id="examples" class="examples hidden"></div>
@@ -187,6 +186,7 @@
       <section id="drawer-settings" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="title-settings">
         <header class="drawer-header">
           <h2 id="title-settings" class="drawer-title" data-t="settings.title"></h2>
+          <div id="settings-feedback" class="settings-status" role="status"></div>
           <div class="drawer-actions">
             <button class="icon-btn drawer-close" type="button" data-t-label="settings.close">
             <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
@@ -208,6 +208,43 @@
                   <option value="dark" data-t="settings.themes.dark"></option>
               </select>
             </div>
+            <fieldset id="set-theme-color" class="choice">
+              <legend data-t="settings.themeColor"></legend>
+              <div class="choice-row">
+                <label class="choice-item">
+                  <input type="radio" name="theme-color" value="signal" />
+                  <span class="swatch signal" aria-hidden="true"></span>
+                  <span data-t="settings.themeColors.signal"></span>
+                </label>
+                <label class="choice-item">
+                  <input type="radio" name="theme-color" value="bottle" />
+                  <span class="swatch bottle" aria-hidden="true"></span>
+                  <span data-t="settings.themeColors.bottle"></span>
+                </label>
+                <label class="choice-item">
+                  <input type="radio" name="theme-color" value="plum" />
+                  <span class="swatch plum" aria-hidden="true"></span>
+                  <span data-t="settings.themeColors.plum"></span>
+                </label>
+              </div>
+            </fieldset>
+            <fieldset id="set-text-size" class="choice">
+              <legend data-t="settings.textSize"></legend>
+              <div class="choice-row">
+                <label class="choice-item">
+                  <input type="radio" name="text-size" value="compact" />
+                  <span data-t="settings.textSizes.compact"></span>
+                </label>
+                <label class="choice-item">
+                  <input type="radio" name="text-size" value="normal" />
+                  <span data-t="settings.textSizes.normal"></span>
+                </label>
+                <label class="choice-item">
+                  <input type="radio" name="text-size" value="large" />
+                  <span data-t="settings.textSizes.large"></span>
+                </label>
+              </div>
+            </fieldset>
             <label class="checkbox-field">
               <input id="set-follow" type="checkbox" />
               <span><span data-t="settings.follow"></span>
@@ -317,7 +354,6 @@
             </div>
           </form>
         </div>
-        <div id="settings-feedback" class="settings-status" role="status"></div>
       </section>
 
       <section id="drawer-about" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="title-about">

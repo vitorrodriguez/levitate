@@ -76,78 +76,30 @@ function signedDistRoundedRect(px, py, halfW, halfH, radius) {
   return outDist + inDist - radius;
 }
 
+/** The square lifted off its line, on a dark tile: the same symbol of the panel and of the notice on the page. */
 function renderIcon(size) {
   const rgba = Buffer.alloc(size * size * 4);
   const half = size / 2;
-  const rectHalf = size * 0.44;
-  const cornerR = size * 0.23;
-  const ringR = size * 0.26;
-  const ringThickness = Math.max(1.15, size * 0.062);
-  const nodeR = Math.max(1.3, size * 0.082);
-
+  // At 16 px the pieces are bigger, or the line disappears.
+  const small = size < 32;
+  const square = { cy: size * (small ? -0.1 : -0.09), half: size * (small ? 0.22 : 0.19), radius: size * 0.055 };
+  const line = { cy: size * (small ? 0.27 : 0.245), halfW: size * (small ? 0.3 : 0.27), halfH: Math.max(0.75, size * 0.024) };
+  const cover = (distance) => Math.max(0, Math.min(1, 0.5 - distance));
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const idx = (y * size + x) * 4;
       const cx = x + 0.5 - half;
       const cy = y + 0.5 - half;
-
-      // Matte dark charcoal-slate squircle tile (#17181c -> #22242c)
-      const rectD = signedDistRoundedRect(cx, cy, rectHalf, rectHalf, cornerR);
-      const bgAlpha = Math.max(0, Math.min(1, 0.5 - rectD));
-      if (bgAlpha > 0) {
-        const grad = (x + y) / (2 * size);
-        rgba[idx] = Math.round(23 + grad * 11);
-        rgba[idx + 1] = Math.round(24 + grad * 12);
-        rgba[idx + 2] = Math.round(28 + grad * 16);
-        rgba[idx + 3] = Math.round(bgAlpha * 255);
-
-        // Subtle warm alabaster rim
-        if (Math.abs(rectD + 0.8) < 1.0) {
-          const rimA = (1 - Math.abs(rectD + 0.8)) * 0.2 * bgAlpha;
-          blendPixel(rgba, idx, 237, 236, 232, rimA);
-        }
-      }
-
-      // Soft ambient dark-pastel glow behind center (#8fb4f8)
-      const distCenter = Math.hypot(cx, cy);
-      if (distCenter < ringR * 1.4 && bgAlpha > 0) {
-        const glow = Math.max(0, 1 - distCenter / (ringR * 1.4)) * 0.16;
-        blendPixel(rgba, idx, 143, 180, 248, glow);
-      }
-
-      // Discreet pastel periwinkle -> soft lavender orbital ring
-      const ringDist = Math.abs(distCenter - ringR);
-      if (ringDist < ringThickness + 0.85) {
-        const a = Math.max(0, Math.min(1, ringThickness / 2 + 0.55 - ringDist));
-        const t = (cx + ringR) / (2 * ringR || 1);
-        blendPixel(
-          rgba,
-          idx,
-          Math.round(143 + t * 51),
-          Math.round(180 + t * 1),
-          Math.round(248 - t * 3),
-          a
-        );
-      }
-
-      // Levitating center core dot (soft alabaster #edece8)
-      const coreDist = Math.hypot(cx, cy + size * 0.02) - nodeR * 0.82;
-      if (coreDist < 1.0) {
-        const a = Math.max(0, Math.min(1, 0.72 - coreDist));
-        blendPixel(rgba, idx, 237, 236, 232, a);
-      }
-
-      // Orbiting satellite node (top-right, pastel periwinkle)
-      const nx = cx - ringR * 0.72;
-      const ny = cy + ringR * 0.72;
-      const nd = Math.hypot(nx, ny) - nodeR * 0.88;
-      if (nd < 1.0) {
-        const a = Math.max(0, Math.min(1, 0.75 - nd));
-        blendPixel(rgba, idx, 166, 196, 251, a);
-      }
+      const tile = cover(signedDistRoundedRect(cx, cy, size * 0.47, size * 0.47, size * 0.21));
+      if (tile === 0) continue;
+      rgba[idx] = 20;
+      rgba[idx + 1] = 21;
+      rgba[idx + 2] = 23;
+      rgba[idx + 3] = Math.round(tile * 255);
+      blendPixel(rgba, idx, 241, 241, 239, cover(signedDistRoundedRect(cx, cy - line.cy, line.halfW, line.halfH, line.halfH)) * 0.86);
+      blendPixel(rgba, idx, 255, 201, 51, cover(signedDistRoundedRect(cx, cy - square.cy, square.half, square.half, square.radius)));
     }
   }
-
   return encodePng(size, size, rgba);
 }
 

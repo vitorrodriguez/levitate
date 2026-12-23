@@ -30,7 +30,7 @@ interface Shown {
   nodes: Map<number, HTMLElement>;
 }
 
-const isWorking = (agent: AgentSummary): boolean => !agent.stopped && (agent.busy || Date.now() - agent.lastAt < QUIET_MS);
+export const isWorking = (agent: AgentSummary): boolean => !agent.stopped && (agent.busy || Date.now() - agent.lastAt < QUIET_MS);
 
 /** The sentence, with the name that came from the page isolated in an element of its own. */
 function sentence(node: HTMLElement, step: ActionStep): HTMLElement {
@@ -121,7 +121,7 @@ export function createAgents(deps: {
       const open = button('agent-open', '', () => show(agent.id));
       const strong = el('strong');
       const now = el('span', 'agent-now');
-      open.append(el('span', 'tab-pill-dot'), strong, now);
+      open.append(el('span', 'tab-pill-dot working'), strong, now);
       open.title = t.see(t.name(agent));
       const act = button('btn btn-ghost btn-xs', '', () => void toggleStop(agent.id));
       const row = el('div', 'agent-row');
@@ -210,7 +210,7 @@ export function createAgents(deps: {
       const text = [status(agent), t.outside, t.actions(agent.actions)].map((part) => part.replaceAll(' ', '\u00a0')).join(' · ');
       if (known.meta.dataset.text === text) continue;
       known.meta.dataset.text = text;
-      known.meta.replaceChildren(...(isWorking(agent) ? [el('span', 'tab-pill-dot')] : []), text);
+      known.meta.replaceChildren(...(isWorking(agent) ? [el('span', 'tab-pill-dot working')] : []), text);
     }
     list.classList.toggle('hidden', present.length === 0);
   }
@@ -233,7 +233,9 @@ export function createAgents(deps: {
     stopBtn.textContent = agent.stopped ? t.allow : t.stop;
     stopBtn.setAttribute('aria-label', agent.stopped ? t.allowWho(name) : t.stopWho(name));
     stopSays(`${agent.id} ${agent.stopped}`, agent.stopped ? 'wait' : 'stop');
-    strip.render(shown.ended ? [] : tabs.filter((tab) => agent.tabs.includes(tab.tabId)), isWorking(agent) ? agent.tabId : undefined, false);
+    const working = !shown.ended && isWorking(agent);
+    scroller.classList.toggle('working', working);
+    strip.render(shown.ended ? [] : tabs.filter((tab) => agent.tabs.includes(tab.tabId)), working ? agent.tabId : undefined, working);
   }
 
   function apply(target: Shown, steps: AgentStepsView): void {

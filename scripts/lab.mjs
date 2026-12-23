@@ -402,9 +402,9 @@ export async function startAgent(lab, { client = 'agente-de-teste', caller, extr
   await mcp.connect(transport);
   return {
     pid: transport.pid,
-    /** The response as the agent reads it. */
-    async use(tool, args = {}) {
-      const res = await mcp.callTool({ name: tool, arguments: args }).catch((err) => ({ isError: true, content: [{ text: err.message }] }));
+    /** The response as the agent reads it. `options` are those of the SDK: `signal` and `timeout` give up. */
+    async use(tool, args = {}, options) {
+      const res = await mcp.callTool({ name: tool, arguments: args }, undefined, options).catch((err) => ({ isError: true, content: [{ text: err.message }] }));
       return { ok: res.isError !== true, text: res.content.map((part) => part.text ?? '').join('\n') };
     },
     close: () => mcp.close(),

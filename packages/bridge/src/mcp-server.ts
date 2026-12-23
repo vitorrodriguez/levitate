@@ -11,7 +11,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import type { z } from 'zod';
 import { getConfigDir, loadOrCreateConfig, type BridgeConfig } from './config.js';
-import { windowsTool } from './install-context.js';
+import { scheduledTaskState, TASK_NAME } from './autostart.js';
+import { createRealContext, windowsTool } from './install-context.js';
 import { findInstallRoot, launcherOf } from './install-versions.js';
 import {
   DaemonNotReadyError,
@@ -30,9 +31,10 @@ export async function ensureDaemonRunning(config: BridgeConfig): Promise<DaemonS
   let state = await getDaemonState(config);
   if (state !== 'offline') return state;
 
-  if (process.platform === 'win32' && !process.env.AGY_BRIDGE_CONFIG_DIR) {
+  // The task of another installation would start its daemon, and an older version, on our port.
+  if ((await scheduledTaskState(createRealContext())) === 'here') {
     // Scheduled task unavailable: fall back to direct detached spawn below
-    spawn(windowsTool('schtasks'), ['/Run', '/TN', 'Levitate Daemon'], {
+    spawn(windowsTool('schtasks'), ['/Run', '/TN', TASK_NAME], {
       cwd: getConfigDir(),
       stdio: 'ignore',
       windowsHide: true,
@@ -91,7 +93,8 @@ export async function callDaemonTool(
   tool: BrowserToolName,
   args: Record<string, unknown>,
   /** Name the program gave when it connected. */
-  client?: string
+  client?: string,
+  signal?: AbortSignal
 ): Promise<ToolResult> {
   const caller = process.env.LEVITATE_CALLER?.trim() || 'mcp';
   // Each MCP stdio process serves one agent conversation: without an explicit session id,
@@ -113,6 +116,7 @@ export async function callDaemonTool(
         ...(panelKey ? { panelKey } : {}),
       },
       timeoutMs: 155_000,
+      signal,
     });
 
   try {
@@ -120,6 +124,7 @@ export async function callDaemonTool(
       // `offline` means not even the proof arrived: the request did not go out and can be made again.
       if (!(err instanceof DaemonNotReadyError) || err.state !== 'offline') throw err;
       const state = await ensureDaemonRunning(config);
+      signal?.throwIfAborted();
       if (state !== 'ready') throw new DaemonNotReadyError(state);
       return send();
     });
@@ -208,8 +213,8 @@ export async function startMcpServer(): Promise<void> {
         description: TOOL_DESCRIPTIONS[toolName],
         inputSchema: inputShape,
       },
-      async (args: Record<string, unknown>) => {
-        const result = await callDaemonTool(config, toolName, args ?? {}, server.server.getClientVersion()?.name);
+      async (args: Record<string, unknown>, { signal }) => {
+        const result = await callDaemonTool(config, toolName, args ?? {}, server.server.getClientVersion()?.name, signal);
         return formatToolResultForMcp(result);
       }
     );
@@ -217,6 +222,8 @@ export async function startMcpServer(): Promise<void> {
 
   const transport = new StdioServerTransport();
   await server.connect(transport);
+  // The program closed without cancelling: the SDK does not notice, and closing cancels what it had asked.
+  process.stdin.once('end', () => void server.close());
 
   if (!process.env.AGY_BRIDGE_CONFIG_DIR) {
     void ensureDaemonRunning(config);

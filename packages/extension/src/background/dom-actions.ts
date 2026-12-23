@@ -1,6 +1,7 @@
 import type { DomActionStep, ToolTelemetry } from '@agy-chrome/shared';
 import type { TargetInfo } from '../page/target.js';
 import { texts } from '../shared/texts.js';
+import { domActionKind } from '@agy-chrome/shared';
 import {
   ActionRefused,
   dateFieldPlan,
@@ -4186,6 +4187,12 @@ export async function executeDomActionBatch(
     const guardToken = guard?.active ? `lev-${crypto.randomUUID()}` : '';
     const approvedTargets = guard?.approved ?? [];
 
+    const notice: [string, number, number] = [
+      texts.step.now({ kind: domActionKind(given.action) })[0],
+      i + 1,
+      actions.length,
+    ];
+
     // 1. Resolve target in ISOLATED world (has access to __agyRefs) & tag it ephemereally
     const runPrep = async () => {
       return await runWithGuard(
@@ -4195,8 +4202,10 @@ export async function executeDomActionBatch(
           actMarker: string,
           isFastMode: boolean,
           verifyToken: string,
-          approved: string[]
+          approved: string[],
+          notice: [what: string, index: number, total: number]
         ) => {
+        if (Object.hasOwn(window, '__levitateOverlay')) (window as unknown as OverlayWindow).__levitateOverlay?.__levSay(...notice);
         const guard = (window as unknown as GuardedWindow).__levitateGuard;
         // In Turbo, steps that read no value do not wait for the guard.
         const needsGuard =
@@ -4825,63 +4834,10 @@ export async function executeDomActionBatch(
           stepArg.action === 'scroll_into_view';
 
         if (hasCoords && isInteractiveCursorStep) {
-          const host = document.getElementById('__levitate_overlay_host') as
-            | (HTMLElement & { __levRippleTimer?: number })
-            | null;
-          const shadow = host?.shadowRoot;
-          const cursor = shadow?.querySelector('.lev-cursor') as HTMLElement | null;
-          const ripple = shadow?.querySelector('.lev-ripple') as HTMLElement | null;
-          if (host && cursor) {
-            host.style.visibility = 'visible';
-            const vw = Math.max(1, window.innerWidth);
-            const vh = Math.max(1, window.innerHeight);
-            const tx = Math.max(0, Math.min(vw, x));
-            const ty = Math.max(0, Math.min(vh, y));
-            const prevX = host.dataset.cx ? Number(host.dataset.cx) : Math.round(vw * 0.5);
-            const prevY = host.dataset.cy ? Number(host.dataset.cy) : Math.round(vh * 0.5);
-            const dist = Math.hypot(tx - prevX, ty - prevY);
-            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            const durationMs =
-              reducedMotion || dist < 8
-                ? 0
-                : Math.min(150, Math.max(70, Math.round(60 + dist * 0.11)));
-
-            if (!cursor.classList.contains('visible')) {
-              cursor.style.transitionDuration = '0ms, 100ms';
-              cursor.style.transform = `translate3d(${prevX}px, ${prevY}px, 0)`;
-              void cursor.offsetWidth;
-              cursor.classList.add('visible');
-            }
-
-            cursor.style.transitionDuration = `${durationMs}ms, 100ms`;
-            cursor.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
-            host.dataset.cx = String(tx);
-            host.dataset.cy = String(ty);
-
-            if (typeof host.__levRippleTimer === 'number') {
-              window.clearTimeout(host.__levRippleTimer);
-              host.__levRippleTimer = undefined;
-            }
-
-            const shouldRipple =
-              stepArg.action === 'click' ||
-              stepArg.action === 'check' ||
-              stepArg.action === 'choose_option' ||
-              stepArg.action === 'fill' ||
-              stepArg.action === 'clear' ||
-              stepArg.action === 'select';
-            if (ripple && !reducedMotion && shouldRipple) {
-              const rippleDelay = Math.max(0, durationMs - 20);
-              host.__levRippleTimer = window.setTimeout(() => {
-                host.__levRippleTimer = undefined;
-                ripple.style.setProperty('--rx', `${tx}px`);
-                ripple.style.setProperty('--ry', `${ty}px`);
-                ripple.classList.remove('active');
-                void ripple.offsetWidth;
-                ripple.classList.add('active');
-              }, rippleDelay);
-            }
-
+          const host = Object.hasOwn(window, '__levitateOverlay') ? (window as unknown as OverlayWindow).__levitateOverlay : undefined;
+          if (host) {
+            const withRipple = !/^(?:type|focus|scroll_into_view)$/.test(stepArg.action);
+            const durationMs = host.__levPoint(x, y, withRipple, 150);
             if (
               !isFastMode &&
               durationMs > 0 &&
@@ -4915,7 +4871,7 @@ export async function executeDomActionBatch(
           closedShadow: stepArg.action === 'choose_option' && Boolean(guard?.hidesContent(el)),
         };
       },
-        [step, marker, fastMode, guardToken, approvedTargets]
+        [step, marker, fastMode, guardToken, approvedTargets, notice]
       );
     };
 
@@ -6079,67 +6035,14 @@ export async function executeDomActionBatch(
                       });
                       const optRect = chosen.opt.getBoundingClientRect();
                       if (optRect.width > 0 && optRect.height > 0) {
-                        const host = document.getElementById('__levitate_overlay_host') as
-                          | (HTMLElement & { __levRippleTimer?: number })
-                          | null;
-                        const shadow = host?.shadowRoot;
-                        const cursor = shadow?.querySelector('.lev-cursor') as HTMLElement | null;
-                        const ripple = shadow?.querySelector('.lev-ripple') as HTMLElement | null;
-                        if (host && cursor) {
-                          host.style.visibility = 'visible';
-                          const vw = Math.max(1, window.innerWidth);
-                          const vh = Math.max(1, window.innerHeight);
-                          const tx = Math.max(
-                            0,
-                            Math.min(vw, Math.round(optRect.left + optRect.width / 2))
+                        const host = Object.hasOwn(window, '__levitateOverlay') ? (window as unknown as OverlayWindow).__levitateOverlay : undefined;
+                        if (host) {
+                          const optDurationMs = host.__levPoint(
+                            optRect.left + optRect.width / 2,
+                            optRect.top + optRect.height / 2,
+                            true,
+                            isFastMode ? 0 : 110
                           );
-                          const ty = Math.max(
-                            0,
-                            Math.min(vh, Math.round(optRect.top + optRect.height / 2))
-                          );
-                          const prevX = host.dataset.cx
-                            ? Number(host.dataset.cx)
-                            : Math.round(vw * 0.5);
-                          const prevY = host.dataset.cy
-                            ? Number(host.dataset.cy)
-                            : Math.round(vh * 0.5);
-                          const dist = Math.hypot(tx - prevX, ty - prevY);
-                          const reducedMotion = window.matchMedia(
-                            '(prefers-reduced-motion: reduce)'
-                          ).matches;
-                          const optDurationMs =
-                            isFastMode || reducedMotion || dist < 8
-                              ? 0
-                              : Math.min(110, Math.max(65, Math.round(50 + dist * 0.1)));
-
-                          if (!cursor.classList.contains('visible')) {
-                            cursor.style.transitionDuration = '0ms, 100ms';
-                            cursor.style.transform = `translate3d(${prevX}px, ${prevY}px, 0)`;
-                            void cursor.offsetWidth;
-                            cursor.classList.add('visible');
-                          }
-
-                          cursor.style.transitionDuration = `${optDurationMs}ms, 100ms`;
-                          cursor.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
-                          host.dataset.cx = String(tx);
-                          host.dataset.cy = String(ty);
-
-                          if (typeof host.__levRippleTimer === 'number') {
-                            window.clearTimeout(host.__levRippleTimer);
-                            host.__levRippleTimer = undefined;
-                          }
-                          if (ripple && !reducedMotion) {
-                            const rippleDelay = Math.max(0, optDurationMs - 20);
-                            host.__levRippleTimer = window.setTimeout(() => {
-                              host.__levRippleTimer = undefined;
-                              ripple.style.setProperty('--rx', `${tx}px`);
-                              ripple.style.setProperty('--ry', `${ty}px`);
-                              ripple.classList.remove('active');
-                              void ripple.offsetWidth;
-                              ripple.classList.add('active');
-                            }, rippleDelay);
-                          }
-
                           const optLead = Math.max(0, optDurationMs - 15);
                           if (optLead > 0) {
                             await waitMs(optLead);
@@ -7851,9 +7754,8 @@ export async function underPill<T>(tabId: number, x: number, y: number, run: () 
       .executeScript({
         target: { tabId },
         func: (px: number, py: number, letThrough: boolean) => {
-          const pill = document
-            .getElementById('__levitate_overlay_host')
-            ?.shadowRoot?.querySelector<HTMLElement>('.pill');
+          const host = Object.hasOwn(window, '__levitateOverlay') ? (window as unknown as OverlayWindow).__levitateOverlay : undefined;
+          const pill = host?.shadowRoot?.querySelector<HTMLElement>('.pill');
           if (!pill) return false;
           if (!letThrough) {
             pill.style.pointerEvents = '';
@@ -7885,7 +7787,7 @@ export async function setOverlayVisibility(
     await chrome.scripting.executeScript({
       target: { tabId },
       func: (isVisible: boolean) => {
-        const host = document.getElementById('__levitate_overlay_host');
+        const host = Object.hasOwn(window, '__levitateOverlay') ? (window as unknown as OverlayWindow).__levitateOverlay : undefined;
         if (host) {
           host.style.visibility = isVisible ? 'visible' : 'hidden';
         }
@@ -7955,10 +7857,36 @@ export async function asksBeforeLeaving(tabId: number): Promise<boolean> {
   return results.some((r) => r.result === true);
 }
 
+/** What the page shows while the agent works. `part`: position in the batch, only when there is one. */
+export interface OverlayNotice {
+  /** Only what kind of action it is: the page can read this notice, so no field name or value goes in. */
+  what: string;
+  part?: readonly [index: number, total: number];
+}
+
+/** How the presence leaves the page: right away, or saying how the work ended. */
+export type OverlayEnding = 'done' | 'stopped';
+
+/** Kept on the element, in the isolated world: the page does not see these functions. */
+interface OverlayHost extends HTMLElement {
+  __levSay: (what: string, index: number, total: number) => void;
+  /** Takes the cursor to a point and returns how long it takes to arrive. The trail ends later. */
+  __levPoint: (x: number, y: number, ripple: boolean, maxMs: number) => number;
+  __levLeave: (word: string) => void;
+}
+
+/**
+ * The notice of this document, in the isolated world. It is never looked up by id: the page chooses its ids,
+ * and `<form id><input name>` even passes for an element with our functions. Only an own property counts, for
+ * the same reason: an id of the page also shows up as `window[id]`.
+ */
+type OverlayWindow = { __levitateOverlay?: OverlayHost };
+
 export async function setTabActiveOverlay(
   tabId: number,
   active: boolean,
-  statusText = 'Levitate'
+  notice: OverlayNotice = { what: '' },
+  ending?: OverlayEnding
 ): Promise<void> {
   try {
     if (active) {
@@ -7966,185 +7894,320 @@ export async function setTabActiveOverlay(
     }
     await chrome.scripting.executeScript({
       target: { tabId },
-      func: (show: boolean, label: string, stopLabel: string) => {
+      func: (show: boolean, what: string, index: number, total: number, stopLabel: string, endWord: string) => {
         const HOST_ID = '__levitate_overlay_host';
-        const existing = document.getElementById(HOST_ID);
+        const own = window as unknown as OverlayWindow;
+        const host = Object.hasOwn(window, '__levitateOverlay') ? own.__levitateOverlay : undefined;
         if (!show) {
-          existing?.remove();
+          if (host && endWord) host.__levLeave(endWord);
+          else host?.remove();
+          if (!endWord) own.__levitateOverlay = undefined;
           return;
         }
+        if (host) {
+          // The page may have taken it out: the same one comes back, never a second one.
+          if (!host.isConnected) (document.documentElement || document.body).appendChild(host);
+          host.style.visibility = 'visible';
+          host.__levSay(what, index, total);
+          return;
+        }
+        // Left by a version of the extension that is gone: nobody answers for it any more.
+        for (const old of document.querySelectorAll(`#${HOST_ID}`)) {
+          if (old.shadowRoot?.querySelector?.('.pill')) Element.prototype.remove.call(old);
+        }
 
-        let host = existing;
-        let shadow: ShadowRoot;
-        if (!host) {
-          host = document.createElement('div');
-          host.id = HOST_ID;
-          host.style.cssText =
-            'position:fixed;inset:0;z-index:2147483647;pointer-events:none;';
-          shadow = host.attachShadow({ mode: 'open' });
+        const made = document.createElement('div') as unknown as OverlayHost;
+        made.id = HOST_ID;
+        made.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none;';
+        const shadow = made.attachShadow({ mode: 'open' });
+        const style = document.createElement('style');
+        // The amber of --agent and the dark theme of tokens.css, whatever the page is. Each piece has a
+        // light and a dark outline, so one of the two always stands out from the page. The font is the one of
+        // the system: offering ours to the sites would let any of them find out that the extension is there.
+        style.textContent = `
+          .frame, .glow { position: fixed; left: 0; right: 0; bottom: 0; pointer-events: none; }
+          .frame {
+            top: 0;
+            box-sizing: border-box;
+            border: 1.5px solid rgba(255, 201, 51, 0.8);
+            box-shadow: inset 0 0 0 1px rgba(20, 21, 23, 0.42);
+          }
+          .glow {
+            height: 64px;
+            background: linear-gradient(to top, rgba(255, 190, 30, 0.55), rgba(255, 190, 30, 0.1) 40%, rgba(255, 190, 30, 0));
+            opacity: 0.14;
+          }
+          .pill {
+            position: fixed;
+            top: 12px;
+            right: 12px;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            overflow: hidden;
+            box-sizing: border-box;
+            max-width: calc(100vw - 24px);
+            height: 36px;
+            padding: 0 5px 0 11px;
+            border: 1px solid rgba(241, 241, 239, 0.24);
+            border-radius: 12px;
+            background: #1d1f22;
+            color: #f1f1ef;
+            font: 400 12.5px/1 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+            box-shadow: 0 0 0 1px rgba(20, 21, 23, 0.7), 0 8px 24px rgba(0, 0, 0, 0.28);
+            pointer-events: auto;
+            animation: levIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+          }
+          .mark { position: relative; flex: none; width: 14px; height: 16px; }
+          .mark::before {
+            content: '';
+            position: absolute;
+            left: 3px;
+            top: 4px;
+            width: 8px;
+            height: 8px;
+            border-radius: 2px;
+            background: #ffc933;
+          }
+          .mark::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 1px;
+            height: 1.5px;
+            border-radius: 2px;
+            background: rgba(241, 241, 239, 0.62);
+          }
+          .name { font-weight: 650; }
+          .what { overflow: hidden; color: #b9bdc3; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
+          .what:empty, .count:empty { display: none; }
+          .count { flex: none; color: #b9bdc3; font-variant-numeric: tabular-nums; }
+          /* Clear of the 12px corners, or the bar starts cut by the curve. */
+          .bar {
+            position: absolute;
+            left: 12px;
+            right: 12px;
+            bottom: 0;
+            height: 2px;
+            background: #ffc933;
+            opacity: 0;
+            transform: scaleX(0);
+            transform-origin: left;
+          }
+          .bar.on { opacity: 1; transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+          .stop {
+            flex: none;
+            height: 26px;
+            margin-left: 2px;
+            padding: 0 11px;
+            border: none;
+            border-radius: 8px;
+            background: #f1f1ef;
+            color: #141517;
+            font: inherit;
+            font-weight: 650;
+            cursor: pointer;
+            transition: transform 90ms ease-out;
+          }
+          .stop:hover { background: #ffffff; }
+          .stop:active { transform: scale(0.96); }
+          .stop:focus-visible { outline: 2px solid #ffc933; outline-offset: 1px; }
+          .cursor, .trail, .ripple { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+          .cursor {
+            margin: -3px 0 0 -4px;
+            will-change: transform, opacity;
+            transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), opacity 100ms ease;
+            filter: drop-shadow(0 3px 7px rgba(0, 0, 0, 0.38));
+          }
+          .cursor.visible { opacity: 1; }
+          .trail {
+            width: 7px;
+            height: 7px;
+            margin: 2px 0 0 1px;
+            border-radius: 2px;
+            background: #ffc933;
+            box-shadow: 0 0 0 1px rgba(20, 21, 23, 0.4);
+          }
+          .ripple {
+            width: 34px;
+            height: 34px;
+            margin: -17px 0 0 -17px;
+            box-sizing: border-box;
+            border: 2px solid #ffc933;
+            border-radius: 50%;
+            box-shadow: 0 0 0 1px rgba(20, 21, 23, 0.6), inset 0 0 0 1px rgba(20, 21, 23, 0.35);
+          }
+          .ripple.active { animation: levRipple 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+          .busy .glow { animation: levBreath 2.6s ease-in-out infinite alternate; }
+          .busy .mark::before { animation: levFloat 900ms ease-in-out infinite alternate; }
+          .leaving .pill { pointer-events: none; opacity: 0; transform: translateY(-10px); transition: transform 180ms ease-in 620ms, opacity 180ms ease-in 620ms; }
+          .leaving .stop { display: none; }
+          .leaving .pill { padding-right: 13px; }
+          .leaving .frame, .leaving .glow, .leaving .cursor { opacity: 0; transition: opacity 260ms ease; }
+          @keyframes levIn { from { opacity: 0; transform: translateY(-10px); } }
+          @keyframes levBreath { from { opacity: 0.14; } to { opacity: 0.35; } }
+          @keyframes levFloat { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+          @keyframes levRipple {
+            from { opacity: 0.95; transform: translate3d(var(--rx), var(--ry), 0) scale(0.4); }
+            to { opacity: 0; transform: translate3d(var(--rx), var(--ry), 0) scale(1.7); }
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .pill, .busy .glow, .busy .mark::before, .ripple.active { animation: none; }
+            .busy .glow { opacity: 0.22; }
+            .bar.on, .leaving .pill { transition: none; }
+            .cursor { transition: opacity 100ms ease; }
+          }
+        `;
 
-          const style = document.createElement('style');
-          // Colors of the dark theme in tokens.css, whatever the page is. Each piece has a light and a
-          // dark outline, so one of the two always stands out from the page.
-          style.textContent = `
-            .frame {
-              position: fixed;
-              inset: 0;
-              border: 2px solid #8fb4f8;
-              box-shadow: inset 0 0 0 1px rgba(21, 22, 25, 0.55), inset 0 0 22px rgba(143, 180, 248, 0.14);
-              pointer-events: none;
-              box-sizing: border-box;
-            }
-            .pill {
-              position: fixed;
-              top: 12px;
-              right: 12px;
-              display: flex;
-              align-items: center;
-              gap: 8px;
-              background: #21232b;
-              color: #edece8;
-              border: 1px solid rgba(237, 236, 232, 0.3);
-              border-radius: 9999px;
-              padding: 6px 8px 6px 12px;
-              font: 500 12px/1 -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
-              box-shadow: 0 0 0 1px rgba(21, 22, 25, 0.7), 0 8px 24px rgba(0, 0, 0, 0.32);
-              pointer-events: auto;
-            }
-            .dot {
-              width: 8px;
-              height: 8px;
-              border-radius: 50%;
-              background: #8fb4f8;
-              box-shadow: 0 0 8px rgba(143, 180, 248, 0.55);
-            }
-            .stop {
-              border: none;
-              background: #f28b82;
-              color: #151619;
-              border-radius: 9999px;
-              padding: 4px 10px;
-              font: 650 11px/1 -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
-              cursor: pointer;
-              transition: transform 90ms ease-out, background 120ms ease;
-            }
-            .stop:hover { background: #f6a39b; }
-            .stop:active { transform: scale(0.95); }
-            .stop:focus-visible { outline: 2px solid #edece8; outline-offset: 2px; }
-            .lev-cursor {
-              position: fixed;
-              top: 0;
-              left: 0;
-              display: flex;
-              align-items: flex-start;
-              gap: 4px;
-              margin-left: -4px;
-              margin-top: -3px;
-              opacity: 0;
-              pointer-events: none;
-              will-change: transform, opacity;
-              transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), opacity 100ms ease;
-              filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
-            }
-            .lev-cursor.visible { opacity: 1; }
-            .lev-cursor-badge {
-              margin-top: 16px;
-              padding: 2px 7px;
-              border-radius: 9999px;
-              background: #21232b;
-              border: 1px solid rgba(237, 236, 232, 0.3);
-              box-shadow: 0 0 0 1px rgba(21, 22, 25, 0.7);
-              color: #edece8;
-              font: 600 10px/1.2 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-              letter-spacing: 0.01em;
-              white-space: nowrap;
-            }
-            .lev-ripple {
-              position: fixed;
-              top: 0;
-              left: 0;
-              width: 34px;
-              height: 34px;
-              margin-left: -17px;
-              margin-top: -17px;
-              border-radius: 50%;
-              border: 2.5px solid #8fb4f8;
-              box-shadow: 0 0 0 1px rgba(21, 22, 25, 0.7);
-              background: rgba(143, 180, 248, 0.25);
-              opacity: 0;
-              pointer-events: none;
-              transform: translate3d(-100px, -100px, 0) scale(0.4);
-            }
-            .lev-ripple.active {
-              animation: levRipple 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-            }
-            @keyframes levRipple {
-              0% { opacity: 0.95; transform: translate3d(var(--rx), var(--ry), 0) scale(0.42); }
-              100% { opacity: 0; transform: translate3d(var(--rx), var(--ry), 0) scale(1.9); }
-            }
-            @media (prefers-reduced-motion: reduce) {
-              .lev-cursor { transition: opacity 100ms ease; }
-              .lev-ripple.active { animation: none; opacity: 0; }
-            }
-          `;
+        const part = (tag: string, className: string, text = ''): HTMLElement => {
+          const node = document.createElement(tag);
+          node.className = className;
+          node.textContent = text;
+          return node;
+        };
+        const root = part('div', 'root');
+        const pill = part('div', 'pill');
+        const words = part('span', 'what');
+        const count = part('span', 'count');
+        const bar = part('span', 'bar');
+        // Last on the row, which is held by its right side: the text may change, the button does not move.
+        const stopBtn = part('button', 'stop', stopLabel) as HTMLButtonElement;
+        stopBtn.type = 'button';
+        // The page can reach this button and call click(): only a real click stops the work.
+        stopBtn.addEventListener('click', (e) => {
+          const at = e.detail > 0 ? { x: e.clientX, y: e.clientY } : null;
+          if (e.isTrusted) chrome.runtime.sendMessage({ type: 'ui:emergency_stop', at });
+        });
+        // A press takes the focus, and with it the letters still being typed in the field.
+        pill.addEventListener('mousedown', (e) => e.preventDefault());
+        pill.append(part('span', 'mark'), part('span', 'name', 'Levitate'), words, count, stopBtn, bar);
 
-          const frame = document.createElement('div');
-          frame.className = 'frame';
-          const pill = document.createElement('div');
-          pill.className = 'pill';
-          const dot = document.createElement('span');
-          dot.className = 'dot';
-          const textNode = document.createElement('span');
-          textNode.className = 'label';
-          textNode.textContent = label;
-          const stopBtn = document.createElement('button');
-          stopBtn.className = 'stop';
-          stopBtn.type = 'button';
-          stopBtn.textContent = stopLabel;
-          // The page can reach this button and call click(): only a real click stops the work.
-          stopBtn.addEventListener('click', (e) => {
-            const at = e.detail > 0 ? { x: e.clientX, y: e.clientY } : null;
-            if (e.isTrusted) chrome.runtime.sendMessage({ type: 'ui:emergency_stop', at });
-          });
+        const cursor = part('div', 'cursor');
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 26 26');
+        svg.setAttribute('width', '26');
+        svg.setAttribute('height', '26');
+        for (const [stroke, width] of [
+          ['#141517', '4'],
+          ['#f1f1ef', '2'],
+        ] as const) {
+          const arrow = document.createElementNS(svgNS, 'path');
+          arrow.setAttribute('d', 'M4 2.5L21 12L13.4 14.5L9.8 22L4 2.5Z');
+          arrow.setAttribute('fill', '#ffc933');
+          arrow.setAttribute('stroke', stroke);
+          arrow.setAttribute('stroke-width', width);
+          arrow.setAttribute('stroke-linejoin', 'round');
+          svg.appendChild(arrow);
+        }
+        cursor.append(svg);
+        const ripple = part('div', 'ripple');
+        const trail = [0, 1, 2].map(() => part('div', 'trail'));
+        root.append(part('div', 'glow'), part('div', 'frame'), pill, ripple, ...trail, cursor);
+        shadow.append(style, root);
 
-          const cursor = document.createElement('div');
-          cursor.className = 'lev-cursor';
-          const svgNS = 'http://www.w3.org/2000/svg';
-          const svg = document.createElementNS(svgNS, 'svg');
-          svg.setAttribute('viewBox', '0 0 26 26');
-          svg.setAttribute('width', '26');
-          svg.setAttribute('height', '26');
-          for (const [stroke, width] of [
-            ['#151619', '4'],
-            ['#edece8', '2'],
-          ] as const) {
-            const pointerPath = document.createElementNS(svgNS, 'path');
-            pointerPath.setAttribute('d', 'M4 2.5L21 12L13.4 14.5L9.8 22L4 2.5Z');
-            pointerPath.setAttribute('fill', '#8fb4f8');
-            pointerPath.setAttribute('stroke', stroke);
-            pointerPath.setAttribute('stroke-width', width);
-            pointerPath.setAttribute('stroke-linejoin', 'round');
-            svg.appendChild(pointerPath);
+        let idle: number | undefined;
+        let leave: number | undefined;
+        let rippling: number | undefined;
+        let fading: number | undefined;
+        let at: { x: number; y: number } | null = null;
+
+        made.__levSay = (text, i, n) => {
+          window.clearTimeout(leave);
+          root.classList.remove('leaving');
+          if (words.textContent !== text) words.textContent = text;
+          count.textContent = n > 1 ? `${i}/${n}` : '';
+          bar.classList.toggle('on', n > 1);
+          bar.style.transform = `scaleX(${n > 1 ? i / n : 0})`;
+          if (!text) return;
+          // Moves only while something is being done: 10 s after the last action the page is still again.
+          root.classList.add('busy');
+          window.clearTimeout(idle);
+          idle = window.setTimeout(() => root.classList.remove('busy'), 10_000);
+        };
+
+        made.__levPoint = (px, py, withRipple, maxMs) => {
+          made.style.visibility = 'visible';
+          const vw = Math.max(1, window.innerWidth);
+          const vh = Math.max(1, window.innerHeight);
+          const x = Math.max(0, Math.min(vw, Math.round(px)));
+          const y = Math.max(0, Math.min(vh, Math.round(py)));
+          const from = at ?? { x: Math.round(vw * 0.5), y: Math.round(vh * 0.5) };
+          const distance = Math.hypot(x - from.x, y - from.y);
+          const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          const ms = still || distance < 8 ? 0 : Math.min(maxMs, Math.max(Math.min(70, maxMs), Math.round(60 + distance * 0.11)));
+          const place = (node: HTMLElement, to: { x: number; y: number }, scale = '') =>
+            (node.style.transform = `translate3d(${to.x}px, ${to.y}px, 0)${scale}`);
+
+          if (!cursor.classList.contains('visible')) {
+            cursor.style.transitionDuration = '0ms, 100ms';
+            place(cursor, from);
+            void cursor.offsetWidth;
+            cursor.classList.add('visible');
+          }
+          cursor.style.transitionDuration = `${ms}ms, 100ms`;
+          place(cursor, { x, y });
+          at = { x, y };
+
+          if (ms > 0 && distance > 60) {
+            // Each mark leaves from where the cursor was and arrives a little later than the one before.
+            window.clearTimeout(fading);
+            for (const [i, mark] of trail.entries()) {
+              const size = ` scale(${1 - i * 0.24})`;
+              mark.style.transition = 'none';
+              mark.style.opacity = String(0.62 - i * 0.16);
+              place(mark, from, size);
+              void mark.offsetWidth;
+              mark.style.transition = `transform ${ms + 90 * (i + 1)}ms cubic-bezier(0.3, 0.7, 0.4, 1), opacity 200ms ease`;
+              place(mark, { x, y }, size);
+            }
+            fading = window.setTimeout(() => {
+              for (const mark of trail) mark.style.opacity = '0';
+            }, ms + 110);
           }
 
-          const cursorBadge = document.createElement('span');
-          cursorBadge.className = 'lev-cursor-badge';
-          cursorBadge.textContent = 'Levitate';
-          cursor.append(svg, cursorBadge);
+          window.clearTimeout(rippling);
+          if (withRipple && !still) {
+            rippling = window.setTimeout(() => {
+              ripple.style.setProperty('--rx', `${x}px`);
+              ripple.style.setProperty('--ry', `${y}px`);
+              ripple.classList.remove('active');
+              void ripple.offsetWidth;
+              ripple.classList.add('active');
+            }, Math.max(0, ms - 20));
+          }
+          return ms;
+        };
 
-          const ripple = document.createElement('div');
-          ripple.className = 'lev-ripple';
+        made.__levLeave = (word) => {
+          if (root.classList.contains('leaving')) return;
+          made.__levSay('', 0, 0);
+          words.textContent = word;
+          window.clearTimeout(idle);
+          root.classList.remove('busy');
+          root.classList.add('leaving');
+          const gone = () => {
+            made.remove();
+            own.__levitateOverlay = undefined;
+          };
+          // In a hidden tab nobody sees it leave, and Chrome may hold the timer for many seconds.
+          if (document.hidden) gone();
+          else leave = window.setTimeout(gone, 820);
+        };
 
-          pill.append(dot, textNode, stopBtn);
-          shadow.append(style, frame, pill, ripple, cursor);
-          (document.documentElement || document.body).appendChild(host);
-        } else if (host.shadowRoot) {
-          host.style.visibility = 'visible';
-          const textNode = host.shadowRoot.querySelector('.label');
-          if (textNode) textNode.textContent = label;
-        }
+        made.__levSay(what, index, total);
+        own.__levitateOverlay = made;
+        (document.documentElement || document.body).appendChild(made);
       },
-      args: [active, statusText, texts.chat.stop],
+      args: [
+        active,
+        notice.what,
+        notice.part?.[0] ?? 0,
+        notice.part?.[1] ?? 0,
+        texts.chat.stop,
+        ending ? texts.page[ending] : '',
+      ],
     });
   } catch {
     // Ignore tabs where scripting isn't allowed (e.g. about:blank or mid-navigation)
@@ -8161,63 +8224,10 @@ export async function animateVirtualCursor(
     await assertTabInManagedGroup(tabId);
     const results = await chrome.scripting.executeScript({
       target: { tabId },
-      func: (tx: number, ty: number, actionMode: string) => {
-        const host = document.getElementById('__levitate_overlay_host') as
-          | (HTMLElement & { __levRippleTimer?: number })
-          | null;
-        const shadow = host?.shadowRoot;
-        if (!host || !shadow) return 0;
-        host.style.visibility = 'visible';
-
-        const cursor = shadow.querySelector('.lev-cursor') as HTMLElement | null;
-        const ripple = shadow.querySelector('.lev-ripple') as HTMLElement | null;
-        if (!cursor) return 0;
-
-        const vw = Math.max(1, window.innerWidth);
-        const vh = Math.max(1, window.innerHeight);
-        const clampedX = Math.max(0, Math.min(vw, Math.round(tx)));
-        const clampedY = Math.max(0, Math.min(vh, Math.round(ty)));
-        const prevX = host.dataset.cx ? Number(host.dataset.cx) : Math.round(vw * 0.5);
-        const prevY = host.dataset.cy ? Number(host.dataset.cy) : Math.round(vh * 0.5);
-        const dist = Math.hypot(clampedX - prevX, clampedY - prevY);
-        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const durationMs =
-          reducedMotion || dist < 8
-            ? 0
-            : Math.min(150, Math.max(70, Math.round(60 + dist * 0.11)));
-
-        if (!cursor.classList.contains('visible')) {
-          cursor.style.transitionDuration = '0ms, 100ms';
-          cursor.style.transform = `translate3d(${prevX}px, ${prevY}px, 0)`;
-          void cursor.offsetWidth;
-          cursor.classList.add('visible');
-        }
-
-        cursor.style.transitionDuration = `${durationMs}ms, 100ms`;
-        cursor.style.transform = `translate3d(${clampedX}px, ${clampedY}px, 0)`;
-        host.dataset.cx = String(clampedX);
-        host.dataset.cy = String(clampedY);
-
-        if (typeof host.__levRippleTimer === 'number') {
-          window.clearTimeout(host.__levRippleTimer);
-          host.__levRippleTimer = undefined;
-        }
-
-        if (ripple && !reducedMotion && (actionMode === 'click' || actionMode === 'type')) {
-          const rippleDelay = Math.max(0, durationMs - 20);
-          host.__levRippleTimer = window.setTimeout(() => {
-            host.__levRippleTimer = undefined;
-            ripple.style.setProperty('--rx', `${clampedX}px`);
-            ripple.style.setProperty('--ry', `${clampedY}px`);
-            ripple.classList.remove('active');
-            void ripple.offsetWidth;
-            ripple.classList.add('active');
-          }, rippleDelay);
-        }
-
-        return durationMs;
-      },
-      args: [x, y, mode],
+      func: (tx: number, ty: number, withRipple: boolean) =>
+        (Object.hasOwn(window, '__levitateOverlay') &&
+          (window as unknown as OverlayWindow).__levitateOverlay?.__levPoint(tx, ty, withRipple, 150)) || 0,
+      args: [x, y, mode !== 'move'],
     });
     return results[0]?.result ?? 0;
   } catch {
