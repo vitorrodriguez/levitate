@@ -206,7 +206,7 @@ Levitate is not in the Chrome Web Store. That is why you turn on "Developer mode
 
 Installing runs a command called `setup`. It registers in Chrome the program that hands the token to the extension, makes the local program start with Windows and adds Levitate to the agents it finds. The token does not travel over the network, and another account on the same computer cannot ask for it. To paste the token yourself instead, use `setup --no-native-host`.
 
-**What was tested:** Windows 11, with Chromium, the open source base of Chrome. The Windows installer was not tested on a clean computer. On macOS and Linux nothing was tested: the registration is written for Google Chrome, and the local program does not start with the system. Other browsers based on Chromium are not registered; paste the token in the panel there.
+**What was tested:** Windows 11, with Chromium, the open source base of Chrome. On the regular Google Chrome, only filling long forms and attaching files on one real site. The Windows installer was not tested on a clean computer. On macOS and Linux nothing was tested: the registration is written for Google Chrome, and the local program does not start with the system. Other browsers based on Chromium are not registered; paste the token in the panel there.
 
 ## Chrome permissions
 

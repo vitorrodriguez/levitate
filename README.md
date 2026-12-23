@@ -19,7 +19,7 @@ In practice: AI wrote the code, directed by one person. It has automated tests, 
 
 **You need**
 
-- **Windows.** It was tested on Windows 11, with Chromium, the open source base of Chrome. The automatic connection of step 2 was not tested on the regular Google Chrome yet. macOS and Linux were never tested.
+- **Windows.** It was tested on Windows 11, with Chromium, the open source base of Chrome. On the regular Google Chrome it filled long forms on a real site and attached 18 files at a time. The automatic connection of step 2 was not tested there yet. macOS and Linux were never tested.
 - **[Google Chrome](https://www.google.com/chrome/)** and **[Node.js](https://nodejs.org/en/download) 20 or newer**.
 - **At least one agent, installed and signed in:** the [Antigravity CLI](https://antigravity.google/docs/getting-started/?tab=cli) (`agy`) or [Claude Code](https://code.claude.com/docs/en/setup). The conversation in the side panel needs Antigravity. With only Claude Code, you give the orders there and follow them in the panel. Levitate asks for no API key: it uses your account, with its limits.
 
