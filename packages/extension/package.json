@@ -12,8 +12,8 @@
     "@agy-chrome/shared": "*"
   },
   "devDependencies": {
-    "@types/chrome": "^0.0.314",
-    "typescript": "^5.8.2",
-    "vite": "^6.2.0"
+    "@types/chrome": "^0.3.10",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
   }
 }
