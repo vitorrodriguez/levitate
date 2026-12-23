@@ -1,0 +1,559 @@
+/* First use, settings, approval card, action log, "About" and new version. */
+
+h2,
+legend {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.hint {
+  display: block;
+  margin: 0;
+  font-size: 0.786rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+/* Whole line for the command: that way it only breaks at spaces. */
+.command code {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  font-size: 0.786rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn[aria-disabled='true']:active {
+  transform: none;
+}
+
+/* Primeiro uso */
+.setup {
+  margin: 10px 12px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  overflow-y: auto;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.chat-stage.setting-up .setup {
+  margin-bottom: auto;
+}
+
+.chat-stage.setting-up .chat-messages {
+  display: none;
+}
+
+.setup.compact {
+  flex-shrink: 0;
+  max-height: 45%;
+  padding: 8px 10px;
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+}
+
+.setup-title {
+  margin: 0 0 8px;
+}
+
+.compact .setup-title {
+  margin-bottom: 4px;
+  color: var(--warn);
+  font-size: 0.786rem;
+}
+
+.setup-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.setup-row {
+  display: flex;
+  gap: 9px;
+}
+
+.setup-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.setup-body p {
+  margin: 0;
+}
+
+.setup-body .command {
+  align-self: stretch;
+}
+
+.compact .setup-body strong {
+  display: none;
+}
+
+/* Filled: ready. Ring: waiting. Diamond: needs the person. The shape says the same as the color. */
+.setup-dot {
+  width: 9px;
+  height: 9px;
+  margin-top: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.level-1 .setup-dot {
+  background: transparent;
+  border: 2px solid var(--idle);
+}
+
+.level-2 .setup-dot {
+  border-radius: 2px;
+  background: var(--warn);
+  transform: rotate(45deg);
+}
+
+.setup-failed {
+  margin: 8px 0 0;
+  color: var(--danger-text);
+}
+
+/* Exemplos */
+.examples {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 360px;
+  margin-top: 12px;
+}
+
+.example {
+  min-height: 32px;
+  padding: 7px 11px;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.857rem;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.example:hover {
+  border-color: var(--accent-line);
+}
+
+/* Approval card: the buttons stay always in view; the rest scrolls. */
+.approval-card {
+  min-height: 0;
+  max-height: 70%;
+  flex-shrink: 0;
+}
+
+.approval-card .approval-title {
+  margin: 0;
+}
+
+.approval-body {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.approval-body p {
+  margin: 0;
+}
+
+.approval-what {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.approval-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.approval-note {
+  font-size: 0.786rem;
+  color: var(--text-secondary);
+}
+
+.approval-note.strong {
+  color: var(--warn);
+}
+
+.page-text {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--hover-strong);
+  border: 1px solid var(--line-strong);
+  color: var(--text-strong);
+  font-weight: 550;
+}
+
+/* Ajustes */
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 14px 0;
+}
+
+.settings-tabs button {
+  flex: 1;
+  min-height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.857rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.settings-tabs [aria-selected='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--text-strong);
+}
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.field label,
+.field-label {
+  font-size: 0.857rem;
+  font-weight: 600;
+}
+
+.field-row {
+  display: flex;
+  gap: 8px;
+}
+
+.token-row {
+  display: flex;
+  gap: 6px;
+}
+
+#drawer-settings input:not([type='checkbox'], [type='radio']),
+#drawer-settings select,
+#drawer-settings textarea {
+  width: 100%;
+  min-height: 32px;
+  background: var(--field);
+  color: var(--text);
+  border: 1px solid var(--field-line);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font: inherit;
+}
+
+#drawer-settings :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.group-box {
+  margin: 0;
+  padding: 10px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.group-box legend {
+  padding: 0 4px;
+}
+
+.checkbox-field,
+.radio-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.checkbox-field input,
+.radio-field input {
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  flex-shrink: 0;
+}
+
+.radio-field strong {
+  display: block;
+  font-weight: 600;
+}
+
+.button-row {
+  display: flex;
+  gap: 8px;
+}
+
+.field > .btn {
+  align-self: flex-start;
+}
+
+.code-box {
+  display: block;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  font-size: 0.786rem;
+  word-break: break-all;
+  color: var(--text-secondary);
+}
+
+.feedback {
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 0.857rem;
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid var(--success-line);
+}
+
+.feedback p {
+  margin: 0;
+}
+
+.feedback p + p {
+  margin-top: 4px;
+}
+
+.feedback.error {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  border-color: var(--danger-line);
+}
+
+.settings-status {
+  padding: 0 14px 8px;
+  font-size: 0.857rem;
+  color: var(--success);
+}
+
+.settings-status:empty {
+  padding: 0;
+}
+
+.settings-status.error {
+  color: var(--danger-text);
+}
+
+/* Action log */
+.activity-top {
+  align-items: flex-start;
+}
+
+.activity-what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.activity-what p {
+  margin: 0;
+}
+
+.pill-status {
+  flex-shrink: 0;
+}
+
+.activity-details summary {
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.786rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.activity-details summary::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  margin: 0 3px;
+}
+
+.activity-details[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.activity-details code {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.786rem;
+  color: var(--text-secondary);
+}
+
+/* About */
+.about p {
+  margin: 0;
+}
+
+.about-name {
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+.about-link {
+  color: var(--accent);
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* New version: one line at the top of the conversation. The button that installs is in "About". */
+.update-notice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin: 8px 12px 0;
+  padding: 0 4px 0 0;
+  border: 1px solid var(--accent-line);
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+
+.update-notice.failed {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+}
+
+.update-open {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  padding: 4px 4px 4px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.857rem;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.update-action {
+  color: var(--accent);
+  font-weight: 550;
+}
+
+.update-open:hover .update-action {
+  text-decoration: underline;
+}
+
+.update-close {
+  flex-shrink: 0;
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+/* In "About" */
+.update {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.update > .feedback,
+.update > .command {
+  align-self: stretch;
+}
+
+.update-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.update-notes {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.update-bar {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent);
+}
+
+.update-more {
+  flex-wrap: wrap;
+}
