@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwSf7wkuJ0m5UlAwAl6Z7w6wtmLD+Y86FA7uQgvrW/FzmKilRRGRRA5KzZSDWBwN11sZHxLnTLlRenaMtD0GpupLeUUytQxx4TNXiBSp79QzksiJ39qu21VdkMsnm588BjCLuWuzKGHPcuG0eeylYVgo+ilbp99bDg2AhlauNbjkdhJuyeF+laIIxGt7EzONeuTcuZjvO1XOpPEozZ9v9MIINgCgGIcSKsY5l0DuzSFmgAp0TlYuHtELZGQSs4snQTBEUH2N7lBZYI0VPi2hXYdmbTIPlkny23Yte3tzTGl7AWxGBJD0R3lWHerQj5LSPmqESmpoiK3F6Jg1f/bGh/wIDAQAB",
+  "name": "Levitate",
+  "version": "0.8.0",
+  "description": "Unofficial side panel where Antigravity or Claude Code reads and operates only the tabs you hand over. No API key.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "sidePanel",
+    "tabs",
+    "tabGroups",
+    "debugger",
+    "scripting",
+    "storage",
+    "alarms",
+    "webRequest",
+    "downloads",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "Open Levitate",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self';"
+  }
+}

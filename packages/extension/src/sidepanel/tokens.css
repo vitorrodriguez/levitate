@@ -1,0 +1,147 @@
+/*
+ * Panel colors. This is the only file with color values: the rest use var(--papel). Roles and rules in
+ * DESIGN.md. theme-boot.js sets data-theme="light|dark" on <html>.
+ */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #151619;
+  --card: #21232b;
+  --menu: #1c1d22;
+  --field: #0f1013;
+  --code-bg: #101115;
+  --table-bg: #191b22;
+
+  --text: #edece8;
+  --text-strong: #f9f8f4;
+  --text-secondary: #a8adba;
+  --text-muted: #8b91a0;
+  --on-fill: #151619;
+
+  --line: rgba(237, 236, 232, 0.085);
+  --line-strong: rgba(237, 236, 232, 0.14);
+  --field-line: #6c7281;
+  --hover: rgba(237, 236, 232, 0.055);
+  --hover-strong: rgba(237, 236, 232, 0.09);
+
+  --accent: #8fb4f8;
+  --accent-hover: #a6c4fb;
+  --accent-soft: rgba(143, 180, 248, 0.14);
+  --accent-line: rgba(143, 180, 248, 0.28);
+  --accent-ring: rgba(143, 180, 248, 0.16);
+  --info-bg: #1f232d;
+
+  --lavender: #c2b5f5;
+  --lavender-soft: rgba(194, 181, 245, 0.14);
+  --lavender-line: rgba(194, 181, 245, 0.42);
+  --code-inline: #ddd6fe;
+
+  --success: #86d9a8;
+  --success-soft: rgba(134, 217, 168, 0.14);
+  --success-line: rgba(134, 217, 168, 0.3);
+  --warn: #f3d082;
+  --warn-soft: rgba(243, 208, 130, 0.14);
+  --warn-line: rgba(243, 208, 130, 0.34);
+  --warn-bg: #201c12;
+  --danger: #f28b82;
+  --danger-soft: rgba(242, 139, 130, 0.13);
+  --danger-line: rgba(242, 139, 130, 0.3);
+  --danger-text: #f6b0a9;
+  --idle: #6c7281;
+
+  --glow-accent: rgba(143, 180, 248, 0.065);
+  --glow-lavender: rgba(194, 181, 245, 0.05);
+  --glow-end: rgba(21, 22, 25, 0);
+  --bg-clear: rgba(21, 22, 25, 0);
+  --dot-glow: rgba(134, 217, 168, 0.5);
+
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.32);
+  --shadow-menu: 0 14px 34px rgba(0, 0, 0, 0.52);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #f5f6fb;
+  --card: #ffffff;
+  --menu: #ffffff;
+  --field: #ffffff;
+  --code-bg: #eceef7;
+  --table-bg: #ffffff;
+
+  --text: #1b1d24;
+  --text-strong: #0e1015;
+  --text-secondary: #4d5363;
+  --text-muted: #606777;
+  --on-fill: #ffffff;
+
+  --line: rgba(35, 45, 90, 0.11);
+  --line-strong: rgba(35, 45, 90, 0.19);
+  --field-line: #7e8498;
+  --hover: rgba(35, 45, 90, 0.055);
+  --hover-strong: rgba(35, 45, 90, 0.09);
+
+  --accent: #2b59b8;
+  --accent-hover: #234a9a;
+  --accent-soft: rgba(47, 98, 201, 0.09);
+  --accent-line: rgba(47, 98, 201, 0.26);
+  --accent-ring: rgba(47, 98, 201, 0.16);
+  --info-bg: #edf2fd;
+
+  --lavender: #6550bd;
+  --lavender-soft: rgba(101, 80, 189, 0.1);
+  --lavender-line: rgba(101, 80, 189, 0.34);
+  --code-inline: #4c3a9e;
+
+  --success: #197143;
+  --success-soft: rgba(25, 113, 67, 0.08);
+  --success-line: rgba(25, 113, 67, 0.3);
+  --warn: #855700;
+  --warn-soft: rgba(133, 87, 0, 0.09);
+  --warn-line: rgba(133, 87, 0, 0.32);
+  --warn-bg: #fff8e8;
+  --danger: #b93228;
+  --danger-soft: rgba(185, 50, 40, 0.07);
+  --danger-line: rgba(185, 50, 40, 0.28);
+  --danger-text: #9c2820;
+  --idle: #7d8394;
+
+  --glow-accent: rgba(92, 138, 235, 0.1);
+  --glow-lavender: rgba(142, 112, 228, 0.08);
+  --glow-end: rgba(245, 246, 251, 0);
+  --bg-clear: rgba(245, 246, 251, 0);
+  --dot-glow: rgba(25, 113, 67, 0.3);
+
+  --shadow-card: 0 1px 2px rgba(35, 45, 90, 0.07), 0 8px 22px rgba(35, 45, 90, 0.09);
+  --shadow-menu: 0 2px 6px rgba(35, 45, 90, 0.08), 0 14px 34px rgba(35, 45, 90, 0.16);
+}
+
+/* Less transparency: without the background glow. The other backgrounds are already solid. */
+@media (prefers-reduced-transparency: reduce) {
+  :root:root {
+    --glow-accent: var(--glow-end);
+    --glow-lavender: var(--glow-end);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root:root {
+    --glow-accent: var(--glow-end);
+    --glow-lavender: var(--glow-end);
+  }
+  :root:not([data-theme='light']) {
+    --line: rgba(255, 255, 255, 0.3);
+    --line-strong: rgba(255, 255, 255, 0.48);
+    --field-line: #a8adba;
+    --text-secondary: #d1d5db;
+    --text-muted: #b4b9c6;
+  }
+  :root[data-theme='light'] {
+    --line: rgba(14, 16, 21, 0.36);
+    --line-strong: rgba(14, 16, 21, 0.55);
+    --field-line: #4d5363;
+    --text-secondary: #2b2f3a;
+    --text-muted: #3d4250;
+  }
+}

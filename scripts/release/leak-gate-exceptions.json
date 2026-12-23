@@ -1,0 +1,32 @@
+[
+  {
+    "file": ".github/workflows/ci.yml",
+    "rule": "64 hexadecimal digits (token format)",
+    "sha256": "718ccb5060bf6f1b"
+  },
+  {
+    "file": "packages/bridge/test/audit.test.ts",
+    "rule": "CPF",
+    "sha256": "aca996d54477df36"
+  },
+  {
+    "file": "scripts/security-e2e.mjs",
+    "rule": "CPF",
+    "sha256": "f4f3d297b108be94"
+  },
+  {
+    "file": "packages/shared/test/steps.test.ts",
+    "rule": "CPF",
+    "sha256": "aca996d54477df36"
+  },
+  {
+    "file": "packages/shared/test/steps.test.ts",
+    "rule": "CNPJ",
+    "sha256": "eea346e2d6d49a99"
+  },
+  {
+    "file": "packages/bridge/test/update-package.test.ts",
+    "rule": "e-mail",
+    "sha256": "f07e819315df7422"
+  }
+]

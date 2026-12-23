@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+# The "key" of the manifest is a public key: it only fixes the ID of the extension (SECURITY.md).
+[[allowlists]]
+description = "public key of the extension"
+regexTarget = "line"
+regexes = ['''MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA''']

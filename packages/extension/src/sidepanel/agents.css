@@ -1,0 +1,195 @@
+/* Outside agent: notice, line in the conversation list and session screen. Theme variables only. */
+
+/* Notice: one line per agent, still. What pulses is the conversation, and only one at a time. */
+.agent-notice {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 8px 12px 0;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.agent-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 4px;
+}
+
+.agent-open {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  padding: 4px 6px 4px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.857rem;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-open:hover,
+.agent-more:hover {
+  background: var(--hover);
+}
+
+.agent-open strong {
+  font-weight: 600;
+}
+
+.agent-now {
+  grid-column: 2;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 0.786rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-now:empty {
+  display: none;
+}
+
+/*
+ * Stopped or with an error, the sentence does not change on each action: it may take two lines and be read
+ * whole.
+ */
+.agent-row:is(.stopped, .failed) .agent-now {
+  white-space: normal;
+}
+
+.agent-row.stopped .tab-pill-dot {
+  background: transparent;
+  border: 1.5px solid var(--text-secondary);
+}
+
+.agent-row .btn {
+  flex-shrink: 0;
+}
+
+.agent-more {
+  min-height: 28px;
+  padding: 3px 8px 3px 22px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.786rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-open:focus-visible,
+.agent-more:focus-visible,
+.agent-steps:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Conversation list */
+.history-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Without the delete button, it is the text that needs to keep distance from the edge. */
+#agent-list .session-open {
+  padding-right: 11px;
+}
+
+/* Session screen, in place of the conversation */
+.chat-stage.watching :is(#tab-strip, #chat-messages, .jump-dock, .composer-wrap) {
+  display: none;
+}
+
+.agent-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.agent-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px 8px 8px;
+}
+
+.agent-who {
+  min-width: 0;
+}
+
+.agent-who h2 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#agent-tabs {
+  border-top: 1px solid var(--line);
+}
+
+.agent-steps {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.agent-steps .steps-panel {
+  margin-top: 0;
+}
+
+.agent-steps .hint:not(.hidden) + .steps-panel {
+  margin-top: 8px;
+}
+
+.agent-step {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.agent-foot {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 12px 12px;
+  padding: 10px 10px 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.agent-foot .hint {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-foot .btn {
+  flex-shrink: 0;
+}
+
+/* Approval request: who asks comes before what is asked. */
+.approval-by {
+  font-weight: 600;
+}

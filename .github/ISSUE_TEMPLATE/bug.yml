@@ -1,0 +1,35 @@
+name: Bug
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public. Do not attach `audit.jsonl`, `config.json`, a token or a screenshot with personal data**, yours or anyone else's.
+        Security problems do not go here: report them in private, as described in `SECURITY.md`.
+  - type: textarea
+    attributes:
+      label: What happened
+      description: Steps to repeat it, on a sample site if possible.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What you expected
+  - type: input
+    attributes:
+      label: Versions
+      description: Levitate, operating system, Chrome, Node.js and the agent (Antigravity or Claude Code).
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Output of doctor
+      description: "The `doctor` command is explained in the README. It shows folders with your user name: remove them before pasting."
+      render: text
+  - type: checkboxes
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked that there is no personal data, token or log attached.
+          required: true

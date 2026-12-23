@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["chrome", "node"],
+    "noEmit": false,
+    "declaration": false,
+    "outDir": "./.tmp/test",
+    "rootDir": "."
+  },
+  "include": ["test/**/*.ts"]
+}
