@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Levitate</title>
+    <!-- Before the CSS: picks the theme before the first paint. -->
+    <script src="/theme-boot.js"></script>
+    <link rel="stylesheet" href="./src/sidepanel/styles.css" />
+    <link rel="stylesheet" href="./src/sidepanel/model-picker.css" />
+    <link rel="stylesheet" href="./src/sidepanel/screens.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- Minimal Top Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <svg class="brand-mark" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.9" opacity="0.88" />
+            <circle cx="12" cy="12" r="2.3" class="mark-core" />
+            <circle cx="17.6" cy="6.4" r="2.1" class="mark-orbit" />
+          </svg>
+          <span class="brand">Levitate</span>
+          <span id="conn-dot" class="status-dot disconnected" role="img"></span>
+          <button id="group-chip" class="group-chip" type="button">
+            <span id="group-pill"></span>
+          </button>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="btn-handoff" class="icon-btn hidden" type="button" data-t-label="panel.handoff">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 4h5v5" />
+              <path d="M16 4l-6.8 6.8" />
+              <path d="M15 11.5V15a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 4 15V7a1.5 1.5 0 0 1 1.5-1.5H9" />
+            </svg>
+          </button>
+
+          <button id="btn-history" class="icon-btn" type="button" aria-haspopup="dialog">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3.5 10a6.5 6.5 0 1 0 1.9-4.6L3.5 7.3" />
+              <path d="M3.5 3.8v3.5H7" />
+              <path d="M10 6.8V10l2.3 1.4" />
+            </svg>
+          </button>
+
+          <button id="btn-new-chat" class="icon-btn" type="button" data-t-label="chat.newChat">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11.5 3.5H5.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-6" />
+              <path d="M13.8 3.2a1.7 1.7 0 0 1 2.4 2.4L10 11.8l-3 .6.6-3 6.2-6.2z" />
+            </svg>
+          </button>
+
+          <button id="btn-menu" class="icon-btn" type="button" data-t-label="panel.menu" aria-haspopup="menu" aria-controls="menu-popover" aria-expanded="false">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
+              <circle cx="4.5" cy="10" r="1.4" />
+              <circle cx="10" cy="10" r="1.4" />
+              <circle cx="15.5" cy="10" r="1.4" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="menu-popover" class="menu-popover hidden" role="menu" data-t-aria="panel.menu">
+        <button id="menu-adopt" class="menu-item" type="button" role="menuitem" tabindex="-1" data-t="menu.adopt"></button>
+        <button id="menu-new-tab" class="menu-item" type="button" role="menuitem" tabindex="-1" data-t="menu.newTab"></button>
+        <button id="menu-handoff" class="menu-item hidden" type="button" role="menuitem" tabindex="-1" data-t="menu.handoff"></button>
+        <div class="menu-divider" role="separator"></div>
+        <button id="menu-activity" class="menu-item" type="button" role="menuitem" tabindex="-1" data-t="menu.activity"></button>
+        <button id="menu-settings" class="menu-item" type="button" role="menuitem" tabindex="-1" data-t="menu.settings"></button>
+        <button id="menu-about" class="menu-item" type="button" role="menuitem" tabindex="-1" data-t="menu.about"></button>
+        <div class="menu-divider" role="separator"></div>
+        <button id="menu-stop" class="menu-item danger" type="button" role="menuitem" tabindex="-1" data-t="menu.stopAll"></button>
+      </div>
+
+      <!-- Full-Height Chat Canvas -->
+      <main class="chat-stage">
+        <!-- Per-Tab Conversation Strip -->
+        <div id="tab-strip" class="tab-strip hidden"></div>
+
+        <!-- New version, or the result of the last change -->
+        <div id="update-notice" class="update-notice hidden" role="status"></div>
+
+        <!-- Outside agent using the browser -->
+        <div id="agent-notice" class="agent-notice hidden"></div>
+        <div id="agent-announcer" class="visually-hidden" role="status"></div>
+
+        <!-- First use and dropped connection -->
+        <section id="setup" class="setup hidden" aria-labelledby="setup-title"></section>
+
+        <div id="chat-messages" class="chat-messages">
+          <div id="empty-hero" class="empty-hero">
+            <svg class="hero-emblem" viewBox="0 0 48 48" width="42" height="42" aria-hidden="true">
+              <circle cx="24" cy="24" r="15" fill="none" stroke="currentColor" stroke-width="2.2" />
+              <circle cx="24" cy="24" r="3.6" class="mark-soft" />
+              <circle cx="34.6" cy="13.4" r="3.4" class="mark-orbit" />
+            </svg>
+            <p class="hero-caption" data-t="panel.heroCaption"></p>
+            <div id="examples" class="examples hidden"></div>
+          </div>
+        </div>
+
+        <!-- Session of an outside agent, in the place of the conversation: only follow and stop -->
+        <section id="agent-view" class="agent-view hidden" aria-labelledby="agent-title">
+          <header class="agent-head">
+            <button id="agent-back" class="icon-btn" type="button" data-t-label="agents.back">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5L6.5 10l5.5 5.5" /></svg>
+            </button>
+            <div class="agent-who">
+              <h2 id="agent-title"></h2>
+              <p id="agent-state" class="hint"></p>
+            </div>
+          </header>
+          <div id="agent-tabs" class="tab-strip hidden"></div>
+          <div id="agent-steps" class="agent-steps" role="log" aria-live="off" tabindex="0" data-t-aria="agents.log"></div>
+          <footer class="agent-foot">
+            <p id="agent-why" class="hint"></p>
+            <button id="agent-stop" class="btn btn-xs" type="button"></button>
+          </footer>
+        </section>
+
+        <!-- Authorized Antigravity Desktop Handoff Card -->
+        <section id="handoff-banner" class="approval-banner handoff-banner hidden" aria-live="polite"></section>
+
+        <!-- Sticky Approval Card (appears only on sensitive/gated actions) -->
+        <section id="approval-banner" class="approval-banner approval-card hidden" aria-live="assertive"></section>
+
+        <!-- Unified Floating Composer Card -->
+        <div class="composer-wrap">
+          <form id="chat-form" class="composer-card">
+            <textarea id="chat-input" rows="1" data-t-ph="chat.placeholder" data-t-aria="chat.placeholder"></textarea>
+            <div class="composer-bar">
+              <div class="composer-left">
+                <button id="btn-composer-add" class="icon-btn-sm" type="button" data-t-label="panel.addTab">
+                  <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                    <path d="M10 4.5v11M4.5 10h11" />
+                  </svg>
+                </button>
+                <button id="btn-safety-toggle" class="safety-chip" type="button"></button>
+              </div>
+
+              <div class="composer-right">
+                <div id="model-picker" class="mp-mount"></div>
+                <button id="btn-send" class="send-btn" type="submit">
+                  <svg id="icon-send" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10 15V5M5.5 9.5L10 5l4.5 4.5" />
+                  </svg>
+                  <svg id="icon-stop" class="hidden" viewBox="0 0 20 20" width="14" height="14" fill="currentColor" aria-hidden="true">
+                    <rect x="5" y="5" width="10" height="10" rx="2" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </main>
+
+      <section id="drawer-history" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="title-history">
+        <header class="drawer-header">
+          <h2 id="title-history" class="drawer-title" data-t="history.title"></h2>
+          <div class="drawer-actions">
+            <button id="btn-clear-history" class="btn-text" type="button" data-t="history.clear"></button>
+            <button class="icon-btn drawer-close" type="button" data-t-label="history.close">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
+          </button>
+          </div>
+        </header>
+        <div class="drawer-body">
+          <div id="agent-list" class="history-group hidden" role="group" data-t-aria="agents.list"></div>
+          <div id="history-list" class="history-group"></div>
+        </div>
+      </section>
+
+      <section id="drawer-activity" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="title-activity">
+        <header class="drawer-header">
+          <h2 id="title-activity" class="drawer-title" data-t="activity.title"></h2>
+          <div class="drawer-actions">
+            <button id="btn-clear-activity" class="btn-text" type="button" data-t="activity.clear"></button>
+            <button class="icon-btn drawer-close" type="button" data-t-label="activity.close">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
+          </button>
+          </div>
+        </header>
+        <div id="activity-list" class="drawer-body"></div>
+      </section>
+
+      <section id="drawer-settings" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="title-settings">
+        <header class="drawer-header">
+          <h2 id="title-settings" class="drawer-title" data-t="settings.title"></h2>
+          <div class="drawer-actions">
+            <button class="icon-btn drawer-close" type="button" data-t-label="settings.close">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
+          </button>
+          </div>
+        </header>
+        <div class="settings-tabs" role="tablist" data-t-aria="settings.title">
+          <button id="tab-general" type="button" role="tab" aria-controls="panel-general" aria-selected="true" tabindex="0" data-t="settings.tabs.general"></button>
+          <button id="tab-security" type="button" role="tab" aria-controls="panel-security" aria-selected="false" tabindex="-1" data-t="settings.tabs.security"></button>
+          <button id="tab-advanced" type="button" role="tab" aria-controls="panel-advanced" aria-selected="false" tabindex="-1" data-t="settings.tabs.advanced"></button>
+        </div>
+        <div class="drawer-body">
+          <div id="panel-general" class="settings-panel" role="tabpanel" aria-labelledby="tab-general">
+            <div class="field">
+              <label for="set-theme" data-t="settings.theme"></label>
+              <select id="set-theme">
+                  <option value="system" data-t="settings.themes.system"></option>
+                  <option value="light" data-t="settings.themes.light"></option>
+                  <option value="dark" data-t="settings.themes.dark"></option>
+              </select>
+            </div>
+            <label class="checkbox-field">
+              <input id="set-follow" type="checkbox" />
+              <span><span data-t="settings.follow"></span>
+                <span class="hint" data-t="settings.followHint"></span></span>
+            </label>
+            <label id="field-check-updates" class="checkbox-field hidden">
+              <input id="set-check-updates" type="checkbox" />
+              <span><span data-t="settings.checkUpdates"></span>
+                <span class="hint" data-t="settings.checkUpdatesHint"></span></span>
+            </label>
+
+            <fieldset class="group-box">
+              <legend data-t="settings.group"></legend>
+              <div class="field-row">
+                <div class="field">
+                  <label for="set-group-title" data-t="settings.groupName"></label>
+                  <input id="set-group-title" type="text" maxlength="32" />
+                </div>
+                <div class="field">
+                  <label for="set-group-color" data-t="settings.groupColor"></label>
+                  <select id="set-group-color">
+                  <option value="blue" data-t="settings.colors.blue"></option>
+                  <option value="cyan" data-t="settings.colors.cyan"></option>
+                  <option value="green" data-t="settings.colors.green"></option>
+                  <option value="purple" data-t="settings.colors.purple"></option>
+                  <option value="pink" data-t="settings.colors.pink"></option>
+                  <option value="orange" data-t="settings.colors.orange"></option>
+                  <option value="yellow" data-t="settings.colors.yellow"></option>
+                  <option value="red" data-t="settings.colors.red"></option>
+                  <option value="grey" data-t="settings.colors.grey"></option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="set-max-tabs" data-t="settings.maxTabs"></label>
+                <input id="set-max-tabs" type="number" min="1" max="15" />
+              </div>
+            </fieldset>
+            <fieldset class="group-box">
+              <legend data-t="settings.backup"></legend>
+              <p class="hint" data-t="settings.backupHint"></p>
+              <div class="button-row">
+                <button id="btn-export" class="btn btn-ghost" type="button" data-t="settings.exportButton"></button>
+                <button id="btn-import" class="btn btn-ghost" type="button" data-t="settings.importButton"></button>
+              </div>
+              <input id="import-file" type="file" accept=".json,application/json" class="hidden" />
+              <div id="backup-result" class="feedback hidden" role="status"></div>
+            </fieldset>
+          </div>
+          <div id="panel-security" class="settings-panel hidden" role="tabpanel" aria-labelledby="tab-security">
+            <fieldset id="set-safety" class="group-box">
+              <legend data-t="settings.mode"></legend>
+              <label class="radio-field">
+                <input type="radio" name="safety" value="confirm_sensitive" />
+                <span><strong data-t="settings.modes.confirm_sensitive.0"></strong><span class="hint" data-t="settings.modes.confirm_sensitive.1"></span></span>
+              </label>
+              <label class="radio-field">
+                <input type="radio" name="safety" value="confirm_all" />
+                <span><strong data-t="settings.modes.confirm_all.0"></strong><span class="hint" data-t="settings.modes.confirm_all.1"></span></span>
+              </label>
+              <label class="radio-field">
+                <input type="radio" name="safety" value="group_auto" />
+                <span><strong data-t="settings.modes.group_auto.0"></strong><span class="hint" data-t="settings.modes.group_auto.1"></span></span>
+              </label>
+              <p class="hint" data-t="settings.turboLimits"></p>
+            </fieldset>
+            <label class="checkbox-field">
+              <input id="set-turbo-persist" type="checkbox" />
+              <span><span data-t="settings.turboPersist"></span></span>
+            </label>
+
+            <div class="field">
+              <span class="field-label" data-t="settings.grant"></span>
+              <p id="grant-status" class="hint"></p>
+              <button id="btn-end-grant" class="btn btn-ghost hidden" type="button" data-t="settings.grantEnd"></button>
+            </div>
+            <div class="field">
+              <label for="set-blocked" data-t="settings.blocked"></label>
+              <span id="blocked-hint" class="hint" data-t="settings.blockedHint"></span>
+              <textarea id="set-blocked" rows="3" aria-describedby="blocked-hint" data-t-ph="settings.blockedPlaceholder"></textarea>
+            </div>
+            <label class="checkbox-field">
+              <input id="set-sandbox" type="checkbox" />
+              <span><span data-t="settings.sandbox"></span>
+                <span class="hint" data-t="settings.sandboxHint"></span></span>
+            </label>
+          </div>
+          <form id="panel-advanced" class="settings-panel hidden" role="tabpanel" aria-labelledby="tab-advanced" novalidate>
+            <p class="hint" data-t="settings.connectionHint"></p>
+            <div class="field">
+              <label for="set-token" data-t="settings.token"></label>
+              <div class="token-row">
+                <input id="set-token" type="password" autocomplete="off" data-t-ph="settings.tokenPlaceholder" />
+                <button id="btn-toggle-token" class="btn btn-ghost btn-xs" type="button" data-t="settings.show"></button>
+              </div>
+              <span class="hint" data-t="settings.tokenCommand"></span>
+              <div id="token-command"></div>
+            </div>
+            <div class="field">
+              <label for="set-port" data-t="settings.port"></label>
+              <input id="set-port" type="number" min="1024" max="65535" />
+            </div>
+            <button id="btn-reconnect" class="btn btn-primary" type="submit" data-t="settings.reconnect" disabled></button>
+            <div class="field">
+              <span class="field-label" data-t="settings.extensionId"></span>
+              <code id="ext-id-display" class="code-box">-</code>
+            </div>
+          </form>
+        </div>
+        <div id="settings-feedback" class="settings-status" role="status"></div>
+      </section>
+
+      <section id="drawer-about" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="title-about">
+        <header class="drawer-header">
+          <h2 id="title-about" class="drawer-title" data-t="about.title"></h2>
+          <div class="drawer-actions">
+            <button class="icon-btn drawer-close" type="button" data-t-label="about.close">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
+          </button>
+          </div>
+        </header>
+        <div id="about-body" class="drawer-body about"></div>
+      </section>
+    </div>
+    <script type="module" src="./src/sidepanel/main.ts"></script>
+  </body>
+</html>

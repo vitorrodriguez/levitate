@@ -1,0 +1,48 @@
+{
+  "name": "agy-chrome-bridge",
+  "version": "0.8.0",
+  "private": true,
+  "description": "A Chrome side panel where an AI agent reads pages, clicks and fills in forms, only in the tabs you hand over. Works with Antigravity and Claude Code. Unofficial.",
+  "keywords": [
+    "chrome-extension",
+    "side-panel",
+    "browser-automation",
+    "ai-agent",
+    "mcp",
+    "mcp-server",
+    "antigravity",
+    "claude-code"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "generate:icons": "node scripts/generate-icons.mjs",
+    "build": "npm run generate:icons && npm run build -w @agy-chrome/shared && npm run build -w @agy-chrome/bridge && npm run build -w @agy-chrome/extension",
+    "typecheck": "npm run typecheck -w @agy-chrome/shared && npm run typecheck -w @agy-chrome/bridge && npm run typecheck -w @agy-chrome/extension",
+    "test": "npm run test -w @agy-chrome/shared && npm run test -w @agy-chrome/bridge && npm run test -w @agy-chrome/extension && node --test scripts/release/leak-gate.test.mjs scripts/release/signature.test.mjs scripts/check-docs.test.mjs && node scripts/check-code-map.mjs && node scripts/check-docs.mjs",
+    "check": "npm run build && npm run typecheck && npm run test",
+    "daemon": "node packages/bridge/dist/src/cli.js daemon",
+    "mcp": "node packages/bridge/dist/src/cli.js mcp",
+    "install:claude": "node packages/bridge/dist/src/cli.js install-claude",
+    "token": "node packages/bridge/dist/src/cli.js token",
+    "rotate-token": "node packages/bridge/dist/src/cli.js rotate-token",
+    "status": "node packages/bridge/dist/src/cli.js status",
+    "telemetry": "node packages/bridge/dist/src/cli.js telemetry",
+    "test:pilot": "node scripts/lab.mjs pilot",
+    "test:security": "node scripts/lab.mjs run --safety=confirm_sensitive -- node scripts/security-e2e.mjs",
+    "test:focus": "node scripts/focus-e2e.mjs",
+    "test:performance": "node scripts/performance-e2e.mjs",
+    "test:pairing": "node scripts/pairing-e2e.mjs",
+    "test:panel": "node scripts/panel-e2e.mjs",
+    "test:update": "node scripts/update-e2e.mjs",
+    "lab": "node scripts/lab.mjs start",
+    "test:stress": "node scripts/stress-hydrogen-low.mjs",
+    "package:test": "npm run check && node scripts/release/build-test-package.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

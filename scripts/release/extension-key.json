@@ -1,0 +1,5 @@
+{
+  "note": "Public key only (no secret). Same value as \"key\" in packages/extension/public/manifest.json: it fixes the Levitate extension ID, and only that ID can start the native messaging host.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwSf7wkuJ0m5UlAwAl6Z7w6wtmLD+Y86FA7uQgvrW/FzmKilRRGRRA5KzZSDWBwN11sZHxLnTLlRenaMtD0GpupLeUUytQxx4TNXiBSp79QzksiJ39qu21VdkMsnm588BjCLuWuzKGHPcuG0eeylYVgo+ilbp99bDg2AhlauNbjkdhJuyeF+laIIxGt7EzONeuTcuZjvO1XOpPEozZ9v9MIINgCgGIcSKsY5l0DuzSFmgAp0TlYuHtELZGQSs4snQTBEUH2N7lBZYI0VPi2hXYdmbTIPlkny23Yte3tzTGl7AWxGBJD0R3lWHerQj5LSPmqESmpoiK3F6Jg1f/bGh/wIDAQAB",
+  "extensionId": "bjimbifdbfjicippmdacacnfjdmgllki"
+}

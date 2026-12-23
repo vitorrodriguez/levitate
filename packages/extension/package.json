@@ -1,0 +1,19 @@
+{
+  "name": "@agy-chrome/extension",
+  "version": "0.8.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build && vite build --config vite.guard.config.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test .tmp/test/test/*.test.js"
+  },
+  "dependencies": {
+    "@agy-chrome/shared": "*"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
+  }
+}
