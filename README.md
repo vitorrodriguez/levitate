@@ -1,10 +1,10 @@
-# Levitate
+# Levitate Agent
 
 [Em português](README.pt-BR.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/motion-intro-dark.gif">
-  <img src="docs/images/motion-intro-light.gif" width="840" alt="The Levitate name and its mark, a yellow square floating above a line, with the words: Your AI agent, in your own Chrome.">
+  <img src="docs/images/motion-intro-light.gif" width="840" alt="The Levitate Agent name and its mark, a yellow square floating above a line, with the words: Your AI agent, in your own Chrome.">
 </picture>
 
 **The AI agent you already use, working in the Chrome you already use.** Made for long, repeated forms on sites where you sign in.
