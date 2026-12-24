@@ -220,7 +220,7 @@ O Levitate não está na Chrome Web Store. Por isso é preciso ligar o "Modo do 
 
 A instalação roda um comando chamado `setup`. Ele registra no Chrome o programa que entrega o token à extensão, faz o programa local iniciar junto com o Windows e coloca o Levitate nos agentes que encontrar. O token não passa pela rede, e outra conta do mesmo computador não consegue pedi-lo. Para colar o token você mesmo, use `setup --no-native-host`.
 
-**O que foi testado:** Windows 11, com o Chromium, a base de código aberto do Chrome. No Google Chrome comum, só o preenchimento de formulários longos e o envio de arquivos em um site real. O instalador para Windows não foi testado em um computador limpo. No macOS e no Linux nada foi testado: o registro é gravado para o Google Chrome, e o programa local não inicia junto com o sistema. Outros navegadores baseados no Chromium não são registrados; neles, cole o token no painel.
+**O que foi testado:** Windows 11, com o Chromium, a base de código aberto do Chrome. No Google Chrome comum, só o preenchimento de formulários longos, o envio de arquivos em um site real e a ligação automática em um computador que já usava o Levitate. O instalador para Windows não foi testado em um computador limpo. No macOS e no Linux só rodaram os testes automáticos do código, e ninguém usou ali: o registro é gravado para o Google Chrome, e o programa local não inicia junto com o sistema. Outros navegadores baseados no Chromium não são registrados; neles, cole o token no painel.
 
 ## Permissões do Chrome
 

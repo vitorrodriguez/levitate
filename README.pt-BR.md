@@ -96,7 +96,7 @@ Leia os [avisos e cuidados](docs/WARNINGS.pt-BR.md) antes de instalar. Se quiser
 
 **Você precisa de**
 
-- **Windows.** Foi testado no Windows 11, com o Chromium, a base de código aberto do Chrome. No Google Chrome comum, preencheu formulários longos em um site real e anexou 18 arquivos de uma vez. A ligação automática do passo 2 ainda não foi testada nele. No macOS e no Linux nunca foi testado.
+- **Windows.** Foi testado no Windows 11, com o Chromium, a base de código aberto do Chrome. No Google Chrome comum, preencheu formulários longos em um site real e anexou 18 arquivos de uma vez. A ligação automática do passo 2 funcionou nele, em um computador que já usava o Levitate; a primeira instalação não foi testada. No macOS e no Linux só rodaram os testes automáticos do código; ninguém usou ali.
 - **[Google Chrome](https://www.google.com/chrome/)** e **[Node.js](https://nodejs.org/en/download) 20 ou mais novo**.
 - **Pelo menos um agente, instalado e com login feito:** o [Antigravity CLI](https://antigravity.google/docs/getting-started/?tab=cli) (`agy`), de que a conversa no painel precisa, ou o [Claude Code](https://code.claude.com/docs/en/setup). O Levitate não pede chave de API: ele usa a sua conta, com os limites dela.
 
