@@ -240,7 +240,7 @@ Vítor Rodrigues, usuário do Antigravity, tinha formulários enormes para preen
 
 ## Como foi feito
 
-Este projeto foi totalmente vibecodado, com amor, com Claude e Gemini (Claude Code e Antigravity), os maiores contribuidores.
+Este projeto foi totalmente vibecodado, com amor, com Claude e Gemini (Claude Code e Antigravity), os maiores contribuidores. A fonte, a música e os sons estão nos [créditos](docs/CREDITS.pt-BR.md).
 
 ## Licença
 

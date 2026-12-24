@@ -240,7 +240,7 @@ Vítor Rodrigues, an Antigravity user, had huge forms to fill in at work. He wan
 
 ## How it was made
 
-This project was entirely vibecoded, with love, with Claude and Gemini (Claude Code and Antigravity), its main contributors.
+This project was entirely vibecoded, with love, with Claude and Gemini (Claude Code and Antigravity), its main contributors. The font, the music and the sounds are in the [credits](docs/CREDITS.md).
 
 ## License
 
