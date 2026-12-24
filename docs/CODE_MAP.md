@@ -48,6 +48,8 @@ levitate/
 | `docs/AGENTS_AND_MODELS.pt-BR.md` | The same, in Portuguese. |
 | `docs/DECISIONS.md` | Technical decisions and their reasons, by number (D1, D2 and so on). The code cites them. |
 | `docs/CODE_MAP.md` | This map. |
+| `docs/CREDITS.md` | Credits: font, music, voice and sounds. |
+| `docs/CREDITS.pt-BR.md` | The same, in Portuguese. |
 | `docs/WHY.md` | Letter from the author: why Levitate exists. |
 | `docs/WHY.pt-BR.md` | The same, in Portuguese. |
 | `docs/images/motion-intro-*.gif` | The animated name at the top of the README, in the light and dark themes. |
