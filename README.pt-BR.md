@@ -1,10 +1,10 @@
-# Levitate
+# Levitate Agent
 
 [In English](README.md). O texto em inglês é a referência: se os dois disserem coisas diferentes, vale o inglês.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/motion-intro-dark.gif">
-  <img src="docs/images/motion-intro-light.gif" width="840" alt="O nome Levitate e o símbolo dele, um quadrado amarelo que flutua sobre uma linha, com a frase em inglês: Your AI agent, in your own Chrome.">
+  <img src="docs/images/motion-intro-light.gif" width="840" alt="O nome Levitate Agent e o símbolo dele, um quadrado amarelo que flutua sobre uma linha, com a frase em inglês: Your AI agent, in your own Chrome.">
 </picture>
 
 **O agente de IA que você já usa, trabalhando no Chrome que você já usa.** Feito para formulários longos e repetidos, em sites com login.
